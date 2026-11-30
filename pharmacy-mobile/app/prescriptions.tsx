@@ -36,6 +36,8 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RoleGuard } from '@/components/ui/RoleGuard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { logger } from '@/utils/logger';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 
 const STATUS_TABS = [
   'All',
@@ -76,7 +78,7 @@ export default function PrescriptionsScreen() {
       const data = response.data?.data || (Array.isArray(response.data) ? response.data : []);
       setPrescriptions(data);
     } catch (err) {
-      console.error('Failed to load prescriptions', err);
+      logger.error('Prescriptions load failed', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -112,8 +114,7 @@ export default function PrescriptionsScreen() {
       Alert.alert('Status Updated', `Prescription marked as "${nextStatus}".`);
       loadPrescriptions();
     } catch (err: unknown) {
-      const reqErr = err as { response?: { data?: { error?: string } } };
-      Alert.alert('Error', reqErr.response?.data?.error || 'Failed to update prescription status.');
+      Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to update prescription status.' }));
     }
   };
 
@@ -139,8 +140,7 @@ export default function PrescriptionsScreen() {
       Alert.alert('Prescription Created', 'Prescription has been added to the queue.');
       loadPrescriptions();
     } catch (err: unknown) {
-      const reqErr = err as { response?: { data?: { error?: string } } };
-      Alert.alert('Error', reqErr.response?.data?.error || 'Failed to create prescription.');
+      Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to create prescription.' }));
     } finally {
       setSubmitting(false);
     }
@@ -186,14 +186,14 @@ export default function PrescriptionsScreen() {
               leftIcon={<Plus size={16} color="#ffffff" />}
             />
           </View>
-  
+
           <SearchInput
             value={search}
             onChangeText={setSearch}
             placeholder="Search by patient, medicine, prescriber..."
             style={{ marginTop: 8 }}
           />
-  
+
           {/* Status Scroll */}
           <ScrollView
             horizontal
@@ -228,7 +228,7 @@ export default function PrescriptionsScreen() {
             })}
           </ScrollView>
         </View>
-  
+
         {/* Prescriptions List */}
         <FlatList
           data={filtered}
@@ -259,7 +259,7 @@ export default function PrescriptionsScreen() {
                   size="md"
                 />
               </View>
-  
+
               <View style={[styles.medicationBox, { backgroundColor: theme.surfaceMuted, borderColor: theme.borderLight }]}>
                 <Text style={[styles.medicationHeading, { color: theme.mutedText }]}>
                   PRESCRIBED MEDICATIONS
@@ -268,7 +268,7 @@ export default function PrescriptionsScreen() {
                   {item.medications}
                 </Text>
               </View>
-  
+
               <View style={styles.metaRow}>
                 <View style={styles.metaCol}>
                   <Text style={[styles.metaLabel, { color: theme.mutedText }]}>Insurance</Text>
@@ -283,7 +283,7 @@ export default function PrescriptionsScreen() {
                   </Text>
                 </View>
               </View>
-  
+
               {/* Quick Status Action Buttons */}
               <View style={[styles.actionsRow, { borderTopColor: theme.borderLight }]}>
                 {item.status !== 'Filled' ? (
@@ -323,11 +323,11 @@ export default function PrescriptionsScreen() {
             ) : null
           }
         />
-  
+
         {/* Add Prescription Modal */}
         <Modal visible={showAddModal} transparent animationType="slide">
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalSheet, { backgroundColor: theme.surface }]}>
+            <View style={[styles.modalSheet, { backgroundColor: theme.surface, paddingBottom: layout.spacing.xl + insets.bottom }]}>
               <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
                 <Text style={[styles.modalTitle, { color: theme.navigation }]}>
                   New Prescription Fill
@@ -336,8 +336,8 @@ export default function PrescriptionsScreen() {
                   <X size={20} color={theme.mutedText} />
                 </Pressable>
               </View>
-  
-              <ScrollView style={{ marginTop: 12 }}>
+
+              <ScrollView style={{ marginTop: 12 }} contentContainerStyle={{ paddingBottom: layout.spacing.md }} keyboardShouldPersistTaps="handled">
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Patient Full Name *</Text>
                 <TextInput
                   value={patientName}
@@ -346,7 +346,7 @@ export default function PrescriptionsScreen() {
                   placeholderTextColor={theme.mutedText}
                   style={[styles.input, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Prescribed Medications *</Text>
                 <TextInput
                   value={medications}
@@ -357,7 +357,7 @@ export default function PrescriptionsScreen() {
                   numberOfLines={3}
                   style={[styles.inputMulti, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Prescriber / Doctor</Text>
                 <TextInput
                   value={prescriber}
@@ -366,7 +366,7 @@ export default function PrescriptionsScreen() {
                   placeholderTextColor={theme.mutedText}
                   style={[styles.input, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Insurance / Scheme</Text>
                 <TextInput
                   value={insurance}
@@ -375,7 +375,7 @@ export default function PrescriptionsScreen() {
                   placeholderTextColor={theme.mutedText}
                   style={[styles.input, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <View style={{ marginTop: 16 }}>
                   <Button
                     title={submitting ? 'Creating...' : 'Add to Dispensary Queue'}

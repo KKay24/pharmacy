@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import * as SecureStore from 'expo-secure-store';
+import { logger } from '@/utils/logger';
 
 const SESSION_KEY = 'mediquick.auth';
 const TOKEN_KEY = 'mediquick.token';
@@ -116,7 +117,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
       } catch (err) {
-        console.error('Failed to load user from SecureStore', err);
+        logger.error('Secure session load failed', err);
       } finally {
         setIsLoading(false);
       }
@@ -131,7 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setToken(session.token);
       setUser(session.user);
     } catch (err) {
-      console.error('Failed to save user to SecureStore', err);
+      logger.error('Secure session save failed', err);
     }
   };
 
@@ -139,10 +140,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await SecureStore.deleteItemAsync(SESSION_KEY);
       await SecureStore.deleteItemAsync(TOKEN_KEY);
+    } catch (err) {
+      logger.error('Secure session clear failed', err);
+    } finally {
       setToken(null);
       setUser(null);
-    } catch (err) {
-      console.error('Failed to clear user from SecureStore', err);
     }
   };
 

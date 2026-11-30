@@ -28,6 +28,8 @@ import { layout } from '@/constants/theme';
 import { Button } from '@/components/ui/Button';
 import { RoleGuard } from '@/components/ui/RoleGuard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { logger } from '@/utils/logger';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 
 interface Supplier {
   id: number;
@@ -94,7 +96,7 @@ export default function AddStockScreen() {
           setSelectedSupplier(list[0].name);
         }
       })
-      .catch((err) => console.warn('Could not load suppliers', err));
+      .catch((err) => logger.warn('Suppliers load failed', err));
   }, []);
 
   const addItemRow = () => {
@@ -212,13 +214,10 @@ export default function AddStockScreen() {
         ]
       );
     } catch (err: unknown) {
-      console.error('Failed to add stock batch', err);
-      const reqErr = err as { response?: { data?: { error?: string; message?: string } } };
+      logger.error('Stock batch creation failed', err);
       Alert.alert(
         'Error Adding Stock',
-        reqErr.response?.data?.error ||
-          reqErr.response?.data?.message ||
-          'Failed to record batch. Please check inputs.'
+        resolveMobileErrorMessage(err, { fallback: 'Failed to record batch. Please check inputs.' })
       );
     } finally {
       setSubmitting(false);

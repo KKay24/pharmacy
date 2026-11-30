@@ -2,18 +2,20 @@ import { Link, Stack } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
 import { Text, View } from '@/components/Themed';
+import { ScreenSafeArea } from '@/components/ui/ScreenSafeArea';
+import { STACK_CONTENT_EDGES } from '@/utils/safeArea';
 
 export default function NotFoundScreen() {
   return (
     <>
       <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
+      <ScreenSafeArea style={styles.container} edges={STACK_CONTENT_EDGES}>
         <Text style={styles.title}>This screen doesn't exist.</Text>
 
         <Link href="/" style={styles.link}>
           <Text style={styles.linkText}>Go to home screen!</Text>
         </Link>
-      </View>
+      </ScreenSafeArea>
     </>
   );
 }

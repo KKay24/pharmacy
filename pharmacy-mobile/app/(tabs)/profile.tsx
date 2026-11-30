@@ -13,7 +13,6 @@ import {
   Heart,
   Phone,
   Info,
-  Server,
   Layers,
   ChevronRight,
 } from 'lucide-react-native';
@@ -21,9 +20,9 @@ import { router } from 'expo-router';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { layout } from '@/constants/theme';
-import { API_URL } from '@/api/client';
 import { Badge } from '@/components/ui/Badge';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { isApiConfigured } from '@/api/client';
 import {
   DEBUG_TAP_THRESHOLD,
   canViewDeveloperInfo,
@@ -38,6 +37,7 @@ export default function ProfileScreen() {
   const theme = Colors[colorScheme];
 
   const [debugTapCount, setDebugTapCount] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
 
   const isStaffWorkspaceVisible = canViewStaffWorkspace(user);
   const isAdminAccount = canViewDeveloperInfo(user);
@@ -54,18 +54,29 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out of MediQuick?', [
+    if (signingOut) return;
+    Alert.alert(
+      'Sign Out',
+      'You will be signed out of MediQuick on this device and will need to sign in again to access staff tools.',
+      [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign Out',
         onPress: async () => {
+          if (signingOut) return;
+          setSigningOut(true);
           setDebugTapCount(0);
-          await logout();
-          router.replace('/(tabs)');
+          try {
+            await logout();
+            router.replace('/(tabs)');
+          } finally {
+            setSigningOut(false);
+          }
         },
         style: 'destructive',
       },
-    ]);
+      ]
+    );
   };
 
   return (
@@ -296,7 +307,7 @@ export default function ProfileScreen() {
           </View>
         ) : null}
 
-        {/* App Version & Admin-Only Hidden Developer Server Info (5 taps on version row for admins) */}
+        {/* App version and admin-only diagnostics (five taps on version row). */}
         <View
           style={[
             styles.section,
@@ -326,15 +337,27 @@ export default function ProfileScreen() {
               ]}
             >
               <View style={styles.infoRow}>
-                <Server size={16} color={theme.mutedText} />
+                <ShieldCheck size={16} color={theme.mutedText} />
                 <Text style={[styles.infoLabel, { color: theme.mutedText }]}>
-                  Connected API Server:
+                  API connection:
                 </Text>
                 <Text
                   style={[styles.infoValue, { color: theme.text }]}
                   numberOfLines={1}
                 >
-                  {API_URL}
+                  {isApiConfigured ? 'Available' : 'Unavailable'}
+                </Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Info size={16} color={theme.mutedText} />
+                <Text style={[styles.infoLabel, { color: theme.mutedText }]}>
+                  Environment:
+                </Text>
+                <Text
+                  style={[styles.infoValue, { color: theme.text }]}
+                  numberOfLines={1}
+                >
+                  {__DEV__ ? 'Development' : 'Production'}
                 </Text>
               </View>
               <Text style={[styles.devHint, { color: theme.mutedText }]}>
@@ -344,24 +367,30 @@ export default function ProfileScreen() {
           ) : null}
         </View>
 
-        {/* Destructive Sign Out button placed safely at the very bottom */}
+        {/* Deliberately separated destructive account action. */}
         {user ? (
           <View style={styles.signOutSection}>
+            <Text style={[styles.signOutHeading, { color: theme.mutedText }]}>ACCOUNT SECURITY</Text>
+            <Text style={[styles.signOutHint, { color: theme.mutedText }]}>Remove this account from this device.</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Sign out"
+              accessibilityState={{ disabled: signingOut }}
               style={({ pressed }) => [
                 styles.signOutBtn,
                 {
                   backgroundColor: theme.dangerSoft,
                   borderColor: theme.danger,
-                  opacity: pressed ? 0.8 : 1,
+                  opacity: pressed || signingOut ? 0.65 : 1,
                 },
               ]}
               onPress={handleLogout}
+              disabled={signingOut}
             >
               <LogOut size={16} color={theme.danger} />
-              <Text style={[styles.signOutText, { color: theme.danger }]}>Sign Out</Text>
+              <Text style={[styles.signOutText, { color: theme.danger }]}>
+                {signingOut ? 'Signing Out…' : 'Sign Out'}
+              </Text>
             </Pressable>
           </View>
         ) : null}
@@ -454,10 +483,20 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   signOutSection: {
-    marginTop: layout.spacing.xs,
-    marginBottom: layout.spacing.md,
+    marginTop: layout.spacing.xl,
+    marginBottom: layout.spacing.lg,
+    paddingTop: layout.spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: 'transparent',
     backgroundColor: 'transparent',
   },
+  signOutHeading: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    marginBottom: 4,
+  },
+  signOutHint: { fontSize: 12, marginBottom: layout.spacing.sm },
   signOutBtn: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -208,38 +208,29 @@ interface HttpErrorShape {
   };
 }
 
+const TECHNICAL_ERROR_PATTERN = /(?:https?:\/\/|\/api\/|\b(?:sql|database|stack|trace|token|authorization|axios)\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|[A-Za-z]:\\|\/Users\/|\/var\/)/i;
+
+function safePrescriptionMessage(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const message = value.replace(/\s+/g, ' ').trim();
+  if (!message || message.length > 220 || TECHNICAL_ERROR_PATTERN.test(message)) return null;
+  return /^[\w\s.,;:!?'’()\-/%+#&]+$/u.test(message) ? message : null;
+}
+
 export function extractPrescriptionTrackError(error: unknown): string {
   const err = (error && typeof error === 'object' ? error : {}) as HttpErrorShape;
   const data = err.response?.data;
-
-  if (typeof data === 'string' && data.trim()) {
-    return data.trim();
-  }
-
-  if (data && typeof data === 'object') {
-    if (Array.isArray(data.message)) {
-      const joined = data.message.filter(Boolean).join(', ').trim();
-      if (joined) return joined;
-    } else if (typeof data.message === 'string' && data.message.trim()) {
-      return data.message.trim();
-    }
-
-    if (err.response?.status === 404) {
-      return 'No prescription found matching that reference code.';
-    }
-
-    if (typeof data.error === 'string' && data.error.trim()) {
-      return data.error.trim();
-    }
-  }
+  const messageField =
+    typeof data === 'string'
+      ? safePrescriptionMessage(data)
+      : data && typeof data === 'object'
+        ? safePrescriptionMessage(Array.isArray(data.message) ? data.message.filter(Boolean).join(', ') : data.message)
+        : null;
+  const errorField = data && typeof data === 'object' ? safePrescriptionMessage(data.error) : null;
 
   if (err.response?.status === 404) {
-    return 'No prescription found matching that reference code.';
+    return messageField || 'No prescription found matching that reference code.';
   }
 
-  if (typeof err.message === 'string' && err.message.trim()) {
-    return err.message.trim();
-  }
-
-  return 'No prescription found matching that reference code.';
+  return messageField || errorField || 'Unable to retrieve this prescription. Please try again.';
 }

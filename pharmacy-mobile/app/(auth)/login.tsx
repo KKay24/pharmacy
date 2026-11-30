@@ -10,17 +10,18 @@ import {
 } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { useAuth } from '@/context/AuthContext';
-import apiClient, { API_URL } from '@/api/client';
+import apiClient from '@/api/client';
 import { router } from 'expo-router';
-import { Lock, User, ArrowLeft } from 'lucide-react-native';
+import { Lock, User, ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { layout } from '@/constants/theme';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { ScreenSafeArea } from '@/components/ui/ScreenSafeArea';
+import { resolveMobileErrorMessage, sanitizeMobileErrorMessage } from '@/utils/errorMessages';
+import { logger } from '@/utils/logger';
 
 export default function LoginScreen() {
-  const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
 
@@ -28,6 +29,7 @@ export default function LoginScreen() {
   const [passwordInput, setPasswordInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const { login } = useAuth();
 
   const handleLogin = async () => {
@@ -51,36 +53,30 @@ export default function LoginScreen() {
         });
         router.replace('/(tabs)');
       } else {
-        setError(response.data.error || 'Login failed. Please check credentials.');
+        setError(
+          sanitizeMobileErrorMessage(response.data.error) ||
+            'Login failed. Please check your credentials.'
+        );
       }
     } catch (err: unknown) {
-      console.error('Login error:', err);
-      const requestError = err as { response?: { data?: { error?: string; message?: string } } };
-      const errorMessage =
-        requestError.response?.data?.error ||
-        requestError.response?.data?.message ||
-        `Connection error. Backend not reachable at ${API_URL}.`;
-      setError(errorMessage);
+      logger.warn('Login failed', err);
+      setError(resolveMobileErrorMessage(err, { context: 'login' }));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={[styles.container, { backgroundColor: theme.background }]}
-    >
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: Math.max(insets.top + 16, 24),
-            paddingBottom: Math.max(insets.bottom + 24, 32),
-          },
-        ]}
-        keyboardShouldPersistTaps="handled"
+    <ScreenSafeArea backgroundColor={theme.background}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.container}
       >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+        >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to store"
@@ -136,8 +132,20 @@ export default function LoginScreen() {
                 placeholderTextColor={theme.mutedText}
                 value={passwordInput}
                 onChangeText={setPasswordInput}
-                secureTextEntry
+                secureTextEntry={!passwordVisible}
               />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
+                hitSlop={8}
+                onPress={() => setPasswordVisible((visible) => !visible)}
+              >
+                {passwordVisible ? (
+                  <EyeOff size={19} color={theme.mutedText} />
+                ) : (
+                  <Eye size={19} color={theme.mutedText} />
+                )}
+              </Pressable>
             </View>
           </View>
 
@@ -167,8 +175,9 @@ export default function LoginScreen() {
             </Text>
           </View>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </ScreenSafeArea>
   );
 }
 
@@ -178,7 +187,8 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    padding: layout.spacing.xl,
+    paddingHorizontal: layout.spacing.xl,
+    paddingVertical: layout.spacing.lg,
     justifyContent: 'center',
   },
   backButton: {

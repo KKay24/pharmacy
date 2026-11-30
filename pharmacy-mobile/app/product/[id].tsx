@@ -26,6 +26,7 @@ import {
 } from 'lucide-react-native';
 import { useTheme } from '../../constants/theme';
 import apiClient, { API_URL } from '../../api/client';
+import { resolveMobileErrorMessage } from '../../utils/errorMessages';
 import { resolveProductImageUrl } from '../../utils/inventory';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
@@ -73,7 +74,7 @@ export default function ProductDetailScreen() {
           ...res.data,
           imageUrl: resolveProductImageUrl(res.data?.imageUrl, API_URL) || undefined,
         });
-      } catch (e: any) {
+      } catch (e: unknown) {
         // Fallback to inventory endpoint
         try {
           const invRes = await apiClient.get(`/api/inventory/${id}`);
@@ -84,8 +85,8 @@ export default function ProductDetailScreen() {
             price: Number(batchPrice),
             imageUrl: resolveProductImageUrl(invData?.imageUrl, API_URL) || undefined,
           });
-        } catch (invErr: any) {
-          setError(e.response?.data?.error || 'Product details could not be found.');
+        } catch (invErr: unknown) {
+          setError(resolveMobileErrorMessage(invErr, { fallback: 'Product details could not be found.' }));
         }
       } finally {
         setLoading(false);

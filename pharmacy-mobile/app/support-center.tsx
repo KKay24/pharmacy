@@ -32,6 +32,8 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RoleGuard } from '@/components/ui/RoleGuard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { logger } from '@/utils/logger';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 
 const INQUIRY_STATUSES = ['All', 'New', 'Contacted', 'Resolved'] as const;
 
@@ -52,7 +54,7 @@ export default function SupportCenterScreen() {
       const data = response.data?.data || (Array.isArray(response.data) ? response.data : []);
       setInquiries(data);
     } catch (err) {
-      console.error('Failed to load support inquiries', err);
+      logger.error('Support inquiries load failed', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -89,8 +91,7 @@ export default function SupportCenterScreen() {
       Alert.alert('Status Updated', `Inquiry marked as "${nextStatus}".`);
       loadInquiries();
     } catch (err: unknown) {
-      const reqErr = err as { response?: { data?: { error?: string } } };
-      Alert.alert('Error', reqErr.response?.data?.error || 'Failed to update inquiry.');
+      Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to update inquiry.' }));
     }
   };
 

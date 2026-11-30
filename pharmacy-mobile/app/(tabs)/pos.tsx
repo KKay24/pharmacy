@@ -48,11 +48,15 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { RoleGuard } from '@/components/ui/RoleGuard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
+import { logger } from '@/utils/logger';
 import {
   CustomerAssignModal,
   CustomerAssignment,
   PosCustomer,
 } from '@/components/pos/CustomerAssignModal';
+import { ReceiptModal } from '@/components/pos/ReceiptModal';
+import { ConfirmedSaleReceipt, buildConfirmedReceipt } from '@/utils/receipt';
 
 interface Medicine {
   id: number;
@@ -68,16 +72,6 @@ interface Medicine {
 
 interface CartItem extends Medicine {
   quantity: number;
-}
-
-interface ConfirmedReceipt {
-  receiptNumber: string;
-  date: string;
-  cashierName: string;
-  customerLabel: string;
-  items: Array<{ name: string; quantity: number; price: number; total: number }>;
-  paymentMethod: string;
-  total: number;
 }
 
 const PAYMENT_METHODS = [
@@ -133,7 +127,7 @@ export default function PosScreen() {
 
   // Receipt
   const [successModal, setSuccessModal] = useState(false);
-  const [confirmedReceipt, setConfirmedReceipt] = useState<ConfirmedReceipt | null>(null);
+  const [confirmedReceipt, setConfirmedReceipt] = useState<ConfirmedSaleReceipt | null>(null);
 
   const checkoutRef = useRef<{ signature: string; transactionId: string } | null>(null);
   const submissionLock = useRef(false);
@@ -228,7 +222,7 @@ export default function PosScreen() {
         setCustomers(custRows);
       }
     } catch (err) {
-      console.error('Failed to fetch data for POS:', err);
+      logger.error('POS data load failed', err);
     } finally {
       setFetching(false);
     }
@@ -360,22 +354,18 @@ export default function PosScreen() {
           throw new Error('The server did not confirm every item in this sale.');
         }
 
-        setConfirmedReceipt({
-          receiptNumber: confirmedSales[0]?.receiptNumber || receiptNumber,
-          date: confirmedSales[0]?.date || date,
-          cashierName: confirmedSales[0]?.soldBy || user?.username || 'Not recorded',
-          customerLabel: selectedCustomer
-            ? `${selectedCustomer.name} (${selectedCustomer.patientCode || `MQP-${String(selectedCustomer.id).padStart(6, '0')}`})`
-            : 'Walking Customer',
-          items: confirmedSales.map((sale) => ({
-            name: sale.name,
-            quantity: Number(sale.quantity),
-            price: Number(sale.pricePerUnit || sale.totalPrice / sale.quantity || 0),
-            total: Number(sale.totalPrice || 0),
-          })),
-          paymentMethod: confirmedSales[0]?.paymentMethod || paymentMethod,
-          total: confirmedSales.reduce((sum, sale) => sum + Number(sale.totalPrice || 0), 0),
-        });
+        setConfirmedReceipt(
+          buildConfirmedReceipt(confirmedSales, {
+            receiptNo: receiptNumber,
+            date,
+            cashierName: user?.username || 'Not recorded',
+            customerName: selectedCustomer ? selectedCustomer.name : 'Walking Customer',
+            customerPhone: selectedCustomer?.phone || '',
+            customerEmail: selectedCustomer?.email || '',
+            paymentMethod,
+            payments,
+          })
+        );
 
         setCart([]);
         setCustomerAssignment({ type: 'WALK_IN' });
@@ -387,17 +377,13 @@ export default function PosScreen() {
         Alert.alert('Sale Error', 'Could not record sale. Please try again.');
       }
     } catch (err: unknown) {
-      console.error('POS Checkout error:', err);
-      const requestError = err as {
-        response?: { data?: { message?: string; error?: string } };
-        message?: string;
-      };
-      const errorMessage =
-        requestError.response?.data?.message ||
-        requestError.response?.data?.error ||
-        requestError.message ||
-        'Failed to connect to server.';
-      Alert.alert('Sale Failed', errorMessage);
+      logger.warn('POS checkout failed', err);
+      Alert.alert(
+        'Sale Failed',
+        resolveMobileErrorMessage(err, {
+          fallback: 'We could not record this sale. Please try again.',
+        })
+      );
     } finally {
       submissionLock.current = false;
       setLoading(false);
@@ -426,7 +412,7 @@ export default function PosScreen() {
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
   return (
-    <RoleGuard page="pos">
+    <RoleGuard page="pos" protectTop>
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* POS Top Bar */}
         <View
@@ -475,13 +461,13 @@ export default function PosScreen() {
               </Text>
             </Pressable>
           </View>
-  
+
           <SearchInput
             value={searchQuery}
             onChangeText={setSearchQuery}
             placeholder="Search medicines, OTC, barcode..."
           />
-  
+
           {/* Category Pills with horizontal snapping & scroll hint */}
           <View style={styles.categoryScrollWrap}>
             <ScrollView
@@ -583,7 +569,7 @@ export default function PosScreen() {
             ) : null}
           </View>
         </View>
-  
+
         {/* Product Grid */}
         <FlatList
           data={filteredMedicines}
@@ -630,12 +616,7 @@ export default function PosScreen() {
                         style={styles.productImage}
                         resizeMode="contain"
                         onError={(event) => {
-                          if (__DEV__) {
-                            console.warn(
-                              `[POS] Failed to load image for product #${item.id} (${item.name}):`,
-                              event?.nativeEvent?.error
-                            );
-                          }
+                          logger.warn('POS product image failed to load', event?.nativeEvent?.error);
                           setFailedImageIds((prev) =>
                             prev[item.id] ? prev : { ...prev, [item.id]: true }
                           );
@@ -688,7 +669,7 @@ export default function PosScreen() {
             ) : null
           }
         />
-  
+
         {/* Cart Summary FAB */}
         {cart.length > 0 ? (
           <Pressable
@@ -714,11 +695,11 @@ export default function PosScreen() {
             </View>
           </Pressable>
         ) : null}
-  
+
         {/* Cart & Payment Drawer Modal */}
         <Modal visible={showCart} animationType="slide" transparent>
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
+            <View style={[styles.modalContent, { backgroundColor: theme.surface, paddingBottom: layout.spacing.lg + insets.bottom }]}>
               <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
                 <View>
                   <Text style={[styles.modalTitle, { color: theme.text }]}>Checkout & Sale</Text>
@@ -730,8 +711,12 @@ export default function PosScreen() {
                   <X size={22} color={theme.mutedText} />
                 </Pressable>
               </View>
-  
-              <ScrollView style={styles.cartList} showsVerticalScrollIndicator={false}>
+
+              <ScrollView
+                style={styles.cartList}
+                contentContainerStyle={styles.cartListContent}
+                showsVerticalScrollIndicator={false}
+              >
                 {cart.map((item) => (
                   <View key={item.id} style={[styles.cartItem, { borderBottomColor: theme.borderLight }]}>
                     <View style={styles.cartItemInfo}>
@@ -765,7 +750,7 @@ export default function PosScreen() {
                     </View>
                   </View>
                 ))}
-  
+
                 {/* Payment Method Selector */}
                 <View style={styles.paymentSection}>
                   <Text style={[styles.sectionTitle, { color: theme.text }]}>Payment Method</Text>
@@ -799,7 +784,7 @@ export default function PosScreen() {
                     })}
                   </View>
                 </View>
-  
+
                 {/* Customer Linkage */}
                 <View style={styles.customerSection}>
                   <View style={styles.customerHeaderRow}>
@@ -848,7 +833,7 @@ export default function PosScreen() {
                   )}
                 </View>
               </ScrollView>
-  
+
               <View style={[styles.modalFooter, { borderTopColor: theme.border }]}>
                 <View style={styles.totalRow}>
                   <Text style={[styles.totalLabel, { color: theme.mutedText }]}>Total to Pay</Text>
@@ -868,7 +853,7 @@ export default function PosScreen() {
             </View>
           </View>
         </Modal>
-  
+
         {/* Assign Patient / Customer Modal */}
         <CustomerAssignModal
           visible={showCustomerModal}
@@ -884,78 +869,13 @@ export default function PosScreen() {
             setCustomerAssignment({ type: 'REGISTERED', customer });
           }}
         />
-  
-        {/* Confirmed Receipt Modal */}
-        <Modal visible={successModal} transparent animationType="fade">
-          <View style={styles.successOverlay}>
-            <View style={[styles.successContent, { backgroundColor: theme.surface }]}>
-              <View style={[styles.successIconCircle, { backgroundColor: theme.successSoft }]}>
-                <CheckCircle2 size={46} color={theme.success} />
-              </View>
-              <Text style={[styles.successTitle, { color: theme.navigation }]}>Sale Recorded!</Text>
-              <Text style={[styles.receiptNumber, { color: theme.primary }]}>
-                Receipt #{confirmedReceipt?.receiptNumber}
-              </Text>
-  
-              <View style={[styles.receiptPaper, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
-                <View style={styles.receiptLine}>
-                  <Text style={[styles.receiptFieldLabel, { color: theme.mutedText }]}>Date & Time:</Text>
-                  <Text style={[styles.receiptFieldValue, { color: theme.text }]}>
-                    {confirmedReceipt?.date ? new Date(confirmedReceipt.date).toLocaleString() : '—'}
-                  </Text>
-                </View>
-                <View style={styles.receiptLine}>
-                  <Text style={[styles.receiptFieldLabel, { color: theme.mutedText }]}>Cashier:</Text>
-                  <Text style={[styles.receiptFieldValue, { color: theme.text }]}>
-                    {confirmedReceipt?.cashierName}
-                  </Text>
-                </View>
-                <View style={styles.receiptLine}>
-                  <Text style={[styles.receiptFieldLabel, { color: theme.mutedText }]}>Customer:</Text>
-                  <Text style={[styles.receiptFieldValue, { color: theme.text }]} numberOfLines={1}>
-                    {confirmedReceipt?.customerLabel || 'Walking Customer'}
-                  </Text>
-                </View>
-                <View style={styles.receiptLine}>
-                  <Text style={[styles.receiptFieldLabel, { color: theme.mutedText }]}>Payment Method:</Text>
-                  <Text style={[styles.receiptFieldValue, { color: theme.text }]}>
-                    {confirmedReceipt?.paymentMethod}
-                  </Text>
-                </View>
-  
-                <View style={[styles.receiptDivider, { backgroundColor: theme.border }]} />
-  
-                {confirmedReceipt?.items?.map((item, idx) => (
-                  <View key={idx} style={styles.receiptItemLine}>
-                    <Text style={[styles.receiptItemName, { color: theme.text }]} numberOfLines={1}>
-                      {item.name} × {item.quantity}
-                    </Text>
-                    <Text style={[styles.receiptItemTotal, { color: theme.text }]}>
-                      K {item.total.toFixed(2)}
-                    </Text>
-                  </View>
-                ))}
-  
-                <View style={[styles.receiptDivider, { backgroundColor: theme.border }]} />
-  
-                <View style={styles.receiptTotalLine}>
-                  <Text style={[styles.receiptTotalLabel, { color: theme.text }]}>Total Amount</Text>
-                  <Text style={[styles.receiptTotalAmount, { color: theme.primary }]}>
-                    K {Number(confirmedReceipt?.total || 0).toFixed(2)}
-                  </Text>
-                </View>
-              </View>
-  
-              <Button
-                title="Start New Sale"
-                onPress={() => setSuccessModal(false)}
-                variant="primary"
-                size="md"
-                fullWidth
-              />
-            </View>
-          </View>
-        </Modal>
+
+        {/* Confirmed Receipt Modal — matches web POS thermal receipt & actions */}
+        <ReceiptModal
+          visible={successModal}
+          receipt={confirmedReceipt}
+          onClose={() => setSuccessModal(false)}
+        />
       </View>
     </RoleGuard>
   );
@@ -1185,6 +1105,7 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 18, fontWeight: '800' },
   modalSubtitle: { fontSize: 12, marginTop: 2 },
   cartList: { flex: 1, marginTop: 8 },
+  cartListContent: { paddingBottom: layout.spacing.md },
   cartItem: {
     flexDirection: 'row',
     alignItems: 'center',

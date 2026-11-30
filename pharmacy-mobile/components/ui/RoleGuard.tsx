@@ -9,10 +9,13 @@ import Colors from '@/constants/Colors';
 import { layout } from '@/constants/theme';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { ERROR_MESSAGES } from '@/utils/errorMessages';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface RoleGuardProps {
   /** The page key to check against canAccess() */
   page: ProtectedPage;
+  /** Set true when rendered at the root of a headerless screen (e.g., tab screen). */
+  protectTop?: boolean;
   children: React.ReactNode;
 }
 
@@ -25,14 +28,23 @@ interface RoleGuardProps {
  *     <DashboardContent />
  *   </RoleGuard>
  */
-export function RoleGuard({ page, children }: RoleGuardProps) {
+export function RoleGuard({ page, protectTop = false, children }: RoleGuardProps) {
   const { user, canAccess } = useAuth();
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
+  const insets = useSafeAreaInsets();
+  const safeCenterStyle = [
+    styles.center,
+    {
+      backgroundColor: theme.background,
+      paddingTop: layout.spacing.xl + (protectTop ? insets.top : 0),
+      paddingBottom: layout.spacing.xl + insets.bottom,
+    },
+  ];
 
   if (!user) {
     return (
-      <View style={[styles.center, { backgroundColor: theme.background }]}>
+      <View style={safeCenterStyle}>
         <BrandLogo size="md" width={150} height={50} style={{ marginBottom: 20 }} />
         <View style={[styles.iconWrap, { backgroundColor: theme.primarySoft }]}>
           <LogIn size={36} color={theme.primary} />
@@ -53,7 +65,7 @@ export function RoleGuard({ page, children }: RoleGuardProps) {
 
   if (!canAccess(page)) {
     return (
-      <View style={[styles.center, { backgroundColor: theme.background }]}>
+      <View style={safeCenterStyle}>
         <View style={[styles.iconWrap, { backgroundColor: theme.dangerSoft }]}>
           <ShieldAlert size={40} color={theme.danger} />
         </View>

@@ -36,6 +36,7 @@ import { Button } from '@/components/ui/Button';
 import { getMedicineBatches, getMedicineStockValue, getMedicineTotalQuantity } from '@/utils/inventory';
 import { RoleGuard } from '@/components/ui/RoleGuard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { logger } from '@/utils/logger';
 
 type InventoryMedicine = {
   Batches?: unknown;
@@ -123,7 +124,7 @@ export default function DashboardScreen() {
         setRiskInsights(riskRes.value.data || {});
       }
     } catch (err) {
-      console.warn('Failed to load dashboard data', err);
+      logger.warn('Dashboard data load failed', err);
     } finally {
       setLoading(false);
       setRefreshing(false);

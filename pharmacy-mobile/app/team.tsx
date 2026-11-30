@@ -13,7 +13,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Key,
   ShieldCheck,
@@ -38,6 +38,8 @@ import Button from '../components/ui/Button';
 import SearchInput from '../components/ui/SearchInput';
 import EmptyState from '../components/ui/EmptyState';
 import { RoleGuard } from '@/components/ui/RoleGuard';
+import { logger } from '@/utils/logger';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 
 interface StaffUser {
   id: string | number;
@@ -66,6 +68,7 @@ const PERMISSIONS = [
 
 export default function TeamScreen() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { token, user: currentUser } = useAuth();
 
   const [users, setUsers] = useState<StaffUser[]>([]);
@@ -96,7 +99,7 @@ export default function TeamScreen() {
       const data = res.data;
       setUsers(Array.isArray(data) ? data : []);
     } catch (e) {
-      console.log('Error fetching users, using fallback demo', e);
+      logger.warn('Team members unavailable; using development fallback', e);
       setUsers([
         { id: 1, username: 'admin', email: 'admin@mediquick.com', role: 'admin', status: 'active', locations: ['Main Pharmacy'] },
         { id: 2, username: 'pharmacist_jane', email: 'jane@mediquick.com', role: 'manager', status: 'active', locations: ['Main Pharmacy'] },
@@ -181,11 +184,7 @@ export default function TeamScreen() {
       setNewPassword('');
       setConfirmPassword('');
     } catch (e: unknown) {
-      const err = e as { response?: { data?: { message?: string; error?: string } }; message?: string };
-      Alert.alert(
-        'Error',
-        err.response?.data?.message || err.response?.data?.error || err.message || 'Failed to update password.'
-      );
+      Alert.alert('Error', resolveMobileErrorMessage(e, { fallback: 'Failed to update password.' }));
     } finally {
       setSavingPassword(false);
     }
@@ -208,11 +207,7 @@ export default function TeamScreen() {
               Alert.alert('Deleted', `User @${u.username} has been deleted.`);
               fetchUsers();
             } catch (e: unknown) {
-              const err = e as { response?: { data?: { message?: string; error?: string } }; message?: string };
-              Alert.alert(
-                'Cannot Delete User',
-                err.response?.data?.message || err.response?.data?.error || err.message || 'Failed to delete user.'
-              );
+              Alert.alert('Cannot Delete User', resolveMobileErrorMessage(e, { fallback: 'Failed to delete user.' }));
             } finally {
               setDeletingUserId(null);
             }
@@ -268,11 +263,7 @@ export default function TeamScreen() {
       setModalVisible(false);
       fetchUsers();
     } catch (e: unknown) {
-      const err = e as { response?: { data?: { message?: string; error?: string } }; message?: string };
-      Alert.alert(
-        'Error',
-        err.response?.data?.message || err.response?.data?.error || err.message || 'Failed to save staff account.'
-      );
+      Alert.alert('Error', resolveMobileErrorMessage(e, { fallback: 'Failed to save staff account.' }));
     } finally {
       setSaving(false);
     }
@@ -298,7 +289,7 @@ export default function TeamScreen() {
               <Key size={20} color={colors.primary} />
             </TouchableOpacity>
           </View>
-  
+
           <View style={styles.actionRow}>
             <Text style={[styles.countText, { color: colors.textMuted }]}>
               {filteredUsers.length} active staff profiles
@@ -312,7 +303,7 @@ export default function TeamScreen() {
             />
           </View>
         </View>
-  
+
         {/* Staff List */}
         {loading ? (
           <View style={styles.loadingBox}>
@@ -360,7 +351,7 @@ export default function TeamScreen() {
                       </Text>
                     </View>
                   </View>
-  
+
                   <View style={[styles.staffMetaRow, { borderTopColor: colors.border }]}>
                     <View style={styles.metaItem}>
                       <MapPin size={14} color={colors.textMuted} />
@@ -385,7 +376,7 @@ export default function TeamScreen() {
                       </Text>
                     </View>
                   </View>
-  
+
                   <View style={styles.cardActions}>
                     <Button
                       title="Edit"
@@ -422,7 +413,7 @@ export default function TeamScreen() {
             }}
           />
         )}
-  
+
         {/* Onboard / Edit Staff Modal */}
         <Modal visible={modalVisible} animationType="slide" transparent>
           <KeyboardAvoidingView
@@ -445,8 +436,8 @@ export default function TeamScreen() {
                   <X size={22} color={colors.textMuted} />
                 </TouchableOpacity>
               </View>
-  
-              <ScrollView contentContainerStyle={styles.modalBody}>
+
+              <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
                 <Text style={[styles.inputLabel, { color: colors.text }]}>Username *</Text>
                 <TextInput
                   style={[
@@ -464,7 +455,7 @@ export default function TeamScreen() {
                   autoCapitalize="none"
                   editable={!editingUser}
                 />
-  
+
                 <Text style={[styles.inputLabel, { color: colors.text }]}>Email Address</Text>
                 <TextInput
                   style={[
@@ -482,7 +473,7 @@ export default function TeamScreen() {
                   keyboardType="email-address"
                   autoCapitalize="none"
                 />
-  
+
                 <Text style={[styles.inputLabel, { color: colors.text }]}>
                   {editingUser ? 'Change Password (leave blank to keep)' : 'System Password *'}
                 </Text>
@@ -501,7 +492,7 @@ export default function TeamScreen() {
                   onChangeText={setPassword}
                   secureTextEntry
                 />
-  
+
                 <Text style={[styles.inputLabel, { color: colors.text }]}>Operational Role</Text>
                 <View style={styles.rolePickerRow}>
                   {(['user', 'manager', 'admin'] as const).map((r) => {
@@ -536,7 +527,7 @@ export default function TeamScreen() {
                     );
                   })}
                 </View>
-  
+
                 <View style={[styles.advisoryBanner, { backgroundColor: colors.primary + '10', borderColor: colors.primary + '30' }]}>
                   <Lock size={18} color={colors.primary} />
                   <Text style={[styles.advisoryText, { color: colors.text }]}>
@@ -544,8 +535,8 @@ export default function TeamScreen() {
                   </Text>
                 </View>
               </ScrollView>
-  
-              <View style={[styles.modalFooter, { borderTopColor: colors.border }]}>
+
+              <View style={[styles.modalFooter, { borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
                 <Button
                   title="Cancel"
                   variant="ghost"
@@ -563,7 +554,7 @@ export default function TeamScreen() {
             </View>
           </KeyboardAvoidingView>
         </Modal>
-  
+
         {/* Reset User Password Modal */}
         <Modal visible={Boolean(passwordTarget)} animationType="slide" transparent>
           <KeyboardAvoidingView
@@ -586,7 +577,7 @@ export default function TeamScreen() {
                 </TouchableOpacity>
               </View>
 
-              <ScrollView contentContainerStyle={styles.modalBody}>
+              <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
                 <Text style={[styles.inputLabel, { color: colors.text }]}>New Password *</Text>
                 <TextInput
                   style={[
@@ -629,7 +620,7 @@ export default function TeamScreen() {
                 </View>
               </ScrollView>
 
-              <View style={[styles.modalFooter, { borderTopColor: colors.border }]}>
+              <View style={[styles.modalFooter, { borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
                 <Button
                   title="Cancel"
                   variant="ghost"
@@ -661,7 +652,7 @@ export default function TeamScreen() {
                   <X size={24} color={colors.textMuted} />
                 </TouchableOpacity>
               </View>
-  
+
               <ScrollView contentContainerStyle={{ padding: 16 }}>
                 <View style={[styles.matrixHeaderRow, { backgroundColor: colors.surfaceMuted }]}>
                   <Text style={[styles.matrixColHeader, { flex: 2, color: colors.text }]}>Feature Module</Text>
@@ -669,7 +660,7 @@ export default function TeamScreen() {
                   <Text style={[styles.matrixColHeader, { flex: 1, color: colors.text }]}>Manager</Text>
                   <Text style={[styles.matrixColHeader, { flex: 1, color: colors.text }]}>Staff</Text>
                 </View>
-  
+
                 {PERMISSIONS.map((perm, index) => (
                   <View
                     key={perm.feature}
@@ -708,8 +699,8 @@ export default function TeamScreen() {
                   </View>
                 ))}
               </ScrollView>
-  
-              <View style={[styles.modalFooter, { borderTopColor: colors.border }]}>
+
+              <View style={[styles.modalFooter, { borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
                 <Button
                   title="Close"
                   variant="primary"

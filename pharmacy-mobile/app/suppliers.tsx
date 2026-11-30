@@ -36,6 +36,8 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RoleGuard } from '@/components/ui/RoleGuard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { logger } from '@/utils/logger';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 
 export default function SuppliersScreen() {
   const insets = useSafeAreaInsets();
@@ -63,7 +65,7 @@ export default function SuppliersScreen() {
       const data = Array.isArray(response.data) ? response.data : response.data?.data || [];
       setSuppliers(data);
     } catch (err) {
-      console.warn('Failed to load suppliers', err);
+      logger.warn('Suppliers load failed', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -116,8 +118,7 @@ export default function SuppliersScreen() {
       Alert.alert('Supplier Onboarded', `${name} has been added to procurement partners.`);
       loadSuppliers();
     } catch (err: unknown) {
-      const reqErr = err as { response?: { data?: { error?: string } } };
-      Alert.alert('Error', reqErr.response?.data?.error || 'Failed to onboard supplier.');
+      Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to onboard supplier.' }));
     } finally {
       setSubmitting(false);
     }
@@ -158,7 +159,7 @@ export default function SuppliersScreen() {
               leftIcon={<Plus size={16} color="#ffffff" />}
             />
           </View>
-  
+
           <SearchInput
             value={search}
             onChangeText={setSearch}
@@ -166,7 +167,7 @@ export default function SuppliersScreen() {
             style={{ marginTop: 8 }}
           />
         </View>
-  
+
         {/* Supplier List */}
         <FlatList
           data={filteredSuppliers}
@@ -224,7 +225,7 @@ export default function SuppliersScreen() {
                   size="sm"
                 />
               </View>
-  
+
               <View style={[styles.infoBlock, { backgroundColor: theme.surfaceMuted }]}>
                 {item.phone ? (
                   <View style={styles.metaRow}>
@@ -251,7 +252,7 @@ export default function SuppliersScreen() {
                   </View>
                 ) : null}
               </View>
-  
+
               <View style={[styles.actionsRow, { borderTopColor: theme.borderLight }]}>
                 <View style={styles.balanceWrap}>
                   <Text style={[styles.balanceLabel, { color: theme.mutedText }]}>Balance Owed:</Text>
@@ -259,7 +260,7 @@ export default function SuppliersScreen() {
                     K {Number(item.balanceOwed || 0).toFixed(2)}
                   </Text>
                 </View>
-  
+
                 <View style={styles.directActions}>
                   {item.phone ? (
                     <Pressable
@@ -293,11 +294,11 @@ export default function SuppliersScreen() {
             ) : null
           }
         />
-  
+
         {/* Onboard Supplier Modal */}
         <Modal visible={showAddModal} transparent animationType="slide">
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalSheet, { backgroundColor: theme.surface }]}>
+            <View style={[styles.modalSheet, { backgroundColor: theme.surface, paddingBottom: layout.spacing.xl + insets.bottom }]}>
               <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
                 <Text style={[styles.modalTitle, { color: theme.navigation }]}>
                   Onboard New Supplier
@@ -306,8 +307,8 @@ export default function SuppliersScreen() {
                   <X size={20} color={theme.mutedText} />
                 </Pressable>
               </View>
-  
-              <ScrollView style={{ marginTop: 12 }}>
+
+              <ScrollView style={{ marginTop: 12 }} contentContainerStyle={{ paddingBottom: layout.spacing.md }} keyboardShouldPersistTaps="handled">
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Company Name *</Text>
                 <TextInput
                   value={name}
@@ -316,7 +317,7 @@ export default function SuppliersScreen() {
                   placeholderTextColor={theme.mutedText}
                   style={[styles.input, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Contact Person</Text>
                 <TextInput
                   value={contactPerson}
@@ -325,7 +326,7 @@ export default function SuppliersScreen() {
                   placeholderTextColor={theme.mutedText}
                   style={[styles.input, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <View style={styles.formRow}>
                   <View style={styles.formCol}>
                     <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Phone Number</Text>
@@ -348,7 +349,7 @@ export default function SuppliersScreen() {
                     />
                   </View>
                 </View>
-  
+
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Email Address</Text>
                 <TextInput
                   value={email}
@@ -357,7 +358,7 @@ export default function SuppliersScreen() {
                   placeholderTextColor={theme.mutedText}
                   style={[styles.input, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Physical Address</Text>
                 <TextInput
                   value={address}
@@ -366,7 +367,7 @@ export default function SuppliersScreen() {
                   placeholderTextColor={theme.mutedText}
                   style={[styles.input, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <View style={{ marginTop: 16 }}>
                   <Button
                     title={submitting ? 'Onboarding...' : 'Onboard Partner'}

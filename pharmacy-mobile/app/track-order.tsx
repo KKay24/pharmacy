@@ -25,6 +25,7 @@ import apiClient from '../api/client';
 import Card from '../components/ui/Card';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
+import { resolveMobileErrorMessage } from '../utils/errorMessages';
 
 const STATUS_STEPS = [
   'Order Placed',
@@ -79,8 +80,12 @@ export default function TrackOrderScreen() {
       } else {
         setOrderData(orders[0]);
       }
-    } catch (e: any) {
-      setError(e.response?.data?.error || e.message || 'Unable to connect to pharmacy fulfillment server.');
+    } catch (error: unknown) {
+      setError(
+        resolveMobileErrorMessage(error, {
+          fallback: 'Unable to retrieve this order. Please check your details and try again.',
+        })
+      );
     } finally {
       setLoading(false);
     }
@@ -95,7 +100,7 @@ export default function TrackOrderScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
           {/* Header Banner */}
           <View style={styles.headerSection}>
             <View style={[styles.iconCircle, { backgroundColor: colors.primary + '15' }]}>

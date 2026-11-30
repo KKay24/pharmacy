@@ -32,6 +32,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 
 export interface PosCustomer {
   id: number;
@@ -162,18 +163,7 @@ export function CustomerAssignModal({
       setCustomers(rows);
     } catch (err: unknown) {
       if (seq !== requestSeqRef.current) return;
-      const reqErr = err as {
-        userMessage?: string;
-        response?: { data?: { message?: string; error?: string } };
-        message?: string;
-      };
-      setFetchError(
-        reqErr.response?.data?.message ||
-          reqErr.response?.data?.error ||
-          reqErr.userMessage ||
-          reqErr.message ||
-          'Unable to load registered patients.'
-      );
+      setFetchError(resolveMobileErrorMessage(err, { fallback: 'Unable to load registered patients.' }));
     } finally {
       if (seq === requestSeqRef.current) {
         setFetching(false);
@@ -299,13 +289,7 @@ export function CustomerAssignModal({
       if (existing) {
         setDuplicateCustomer(existing);
       }
-      setFormError(
-        reqErr.response?.data?.message ||
-          reqErr.response?.data?.error ||
-          reqErr.userMessage ||
-          reqErr.message ||
-          'Failed to register patient. Please try again.'
-      );
+      setFormError(resolveMobileErrorMessage(err, { fallback: 'Failed to register patient. Please try again.' }));
     } finally {
       setSubmitting(false);
     }

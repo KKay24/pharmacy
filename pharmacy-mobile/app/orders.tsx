@@ -39,6 +39,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RoleGuard } from '@/components/ui/RoleGuard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 
 const ORDER_STATUSES = [
   'All',
@@ -84,14 +85,13 @@ export default function OrdersScreen() {
       const response = await apiClient.get('/api/orders?limit=100');
       const data = response.data?.data || (Array.isArray(response.data) ? response.data : []);
       setOrders(data);
-    } catch (err: any) {
-      const status = err.response?.status;
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } }).response?.status;
       if (status === 401) {
         setError('Your session has expired. Please sign in again.');
         await logout().catch(() => {});
       } else {
-        const errorMsg = err.response?.data?.error || err.response?.data?.message || 'Failed to load orders.';
-        setError(errorMsg);
+        setError(resolveMobileErrorMessage(err, { fallback: 'Failed to load orders.' }));
       }
     } finally {
       setLoading(false);
@@ -137,8 +137,7 @@ export default function OrdersScreen() {
       }
       loadOrders();
     } catch (err: unknown) {
-      const reqErr = err as { response?: { data?: { error?: string; message?: string } } };
-      Alert.alert('Error', reqErr.response?.data?.error || 'Failed to update order status.');
+      Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to update order status.' }));
     } finally {
       setUpdatingStatus(false);
     }
@@ -160,8 +159,7 @@ export default function OrdersScreen() {
       }
       loadOrders();
     } catch (err: unknown) {
-      const reqErr = err as { response?: { data?: { error?: string; message?: string } } };
-      Alert.alert('Error', reqErr.response?.data?.error || 'Failed to cancel order.');
+      Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to cancel order.' }));
     } finally {
       setSubmittingCancel(false);
     }
@@ -269,14 +267,14 @@ export default function OrdersScreen() {
               </Text>
             </View>
           </View>
-  
+
           <SearchInput
             value={search}
             onChangeText={setSearch}
             placeholder="Search by order #, customer, phone..."
             style={{ marginTop: 8 }}
           />
-  
+
           {/* Status Filter Scroll */}
           <ScrollView
             horizontal
@@ -311,7 +309,7 @@ export default function OrdersScreen() {
             })}
           </ScrollView>
         </View>
-  
+
         {error ? (
           <View style={[styles.errorBanner, { backgroundColor: theme.danger + '15', borderColor: theme.danger + '40' }]}>
             <AlertCircle size={18} color={theme.danger} />
@@ -321,7 +319,7 @@ export default function OrdersScreen() {
             </Pressable>
           </View>
         ) : null}
-  
+
         {/* Orders List */}
         <FlatList
           data={filteredOrders}
@@ -357,7 +355,7 @@ export default function OrdersScreen() {
           renderItem={({ item }) => {
             const action = getNextStatusAction(item.orderStatus);
             const totalAmount = Number(item.totalAmount || 0);
-  
+
             return (
               <Pressable
                 accessibilityRole="button"
@@ -381,7 +379,7 @@ export default function OrdersScreen() {
                     size="md"
                   />
                 </View>
-  
+
                 <View style={[styles.customerInfoBlock, { backgroundColor: theme.surfaceMuted }]}>
                   <Text style={[styles.customerName, { color: theme.text }]}>
                     {item.customerName || 'Customer'}
@@ -403,7 +401,7 @@ export default function OrdersScreen() {
                     </Text>
                   </View>
                 </View>
-  
+
                 <View style={styles.cardBottomRow}>
                   <Text style={[styles.orderTotal, { color: theme.primary }]}>
                     Total: K {totalAmount.toFixed(2)}
@@ -433,13 +431,13 @@ export default function OrdersScreen() {
               </Pressable>
             );
           }}
-  
+
         />
-  
+
         {/* Order Details Modal */}
         <Modal visible={!!selectedOrder} transparent animationType="slide">
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { backgroundColor: theme.surface }]}>
+            <View style={[styles.modalContent, { backgroundColor: theme.surface, paddingBottom: layout.spacing.xl + insets.bottom }]}>
               <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
                 <View>
                   <Text style={[styles.modalTitle, { color: theme.navigation }]}>
@@ -453,8 +451,8 @@ export default function OrdersScreen() {
                   <X size={22} color={theme.mutedText} />
                 </Pressable>
               </View>
-  
-              <ScrollView style={{ marginTop: 12 }}>
+
+              <ScrollView style={{ marginTop: 12 }} contentContainerStyle={{ paddingBottom: layout.spacing.md }}>
                 {selectedOrder ? (
                   <>
                     <View style={styles.detailSection}>
@@ -496,7 +494,7 @@ export default function OrdersScreen() {
                         </Text>
                       ) : null}
                     </View>
-  
+
                     <View style={[styles.detailSection, { marginTop: 14 }]}>
                       <Text style={[styles.detailSectionHeading, { color: theme.mutedText }]}>
                         ORDER ITEMS
@@ -523,7 +521,7 @@ export default function OrdersScreen() {
                         </Text>
                       </View>
                     </View>
-  
+
                     {/* Status Pipeline Buttons */}
                     <View style={{ marginTop: 20 }}>
                       <Text style={[styles.detailSectionHeading, { color: theme.mutedText, marginBottom: 8 }]}>
@@ -554,7 +552,7 @@ export default function OrdersScreen() {
             </View>
           </View>
         </Modal>
-  
+
         {/* Cancel Reason Modal */}
         <Modal visible={!!cancellingOrder} transparent animationType="fade">
           <View style={styles.modalOverlay}>

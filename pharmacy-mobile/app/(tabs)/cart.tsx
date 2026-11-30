@@ -8,9 +8,10 @@ import {
   Alert,
   Image,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Text, View } from '@/components/Themed';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import {
   ShoppingCart,
@@ -27,9 +28,11 @@ import {
 import apiClient from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { ScreenSafeArea } from '@/components/ui/ScreenSafeArea';
+import { TAB_SCREEN_EDGES } from '@/utils/safeArea';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 
 export default function CartTabScreen() {
-  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { cart, updateQuantity, clearCart, cartTotal } = useCart();
 
@@ -101,20 +104,31 @@ export default function CartTabScreen() {
           { text: 'Done', onPress: () => router.replace('/(tabs)') },
         ]
       );
-    } catch (error: any) {
-      const msg = error.response?.data?.message || error.response?.data?.error || 'Failed to place order. Please check your network and try again.';
-      Alert.alert('Order Failed', msg);
+    } catch (error: unknown) {
+      Alert.alert(
+        'Order Failed',
+        resolveMobileErrorMessage(error, {
+          fallback: 'Failed to place order. Please check your connection and try again.',
+        })
+      );
     } finally {
       setPlacingOrder(false);
     }
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { paddingTop: insets.top }]}
-      contentContainerStyle={[styles.content, { paddingBottom: 32 }]}
-      showsVerticalScrollIndicator={false}
-    >
+    <ScreenSafeArea backgroundColor="#ffffff" edges={TAB_SCREEN_EDGES}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1 }}
+      >
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={styles.content}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Your Cart</Text>
@@ -298,7 +312,9 @@ export default function CartTabScreen() {
           </View>
         </>
       )}
-    </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </ScreenSafeArea>
   );
 }
 

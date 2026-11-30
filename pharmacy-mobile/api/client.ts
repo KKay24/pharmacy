@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { NativeModules, Platform } from 'react-native';
 import { resolveMobileErrorMessage } from '../utils/errorMessages';
+import { logger } from '../utils/logger';
 
 const API_PORT = '5001';
 const LOCALHOST_NAMES = new Set(['localhost', '127.0.0.1']);
@@ -88,7 +89,7 @@ const getDevBaseUrl = () => {
   return `http://localhost:${API_PORT}`;
 };
 
-export const getBaseUrl = () => {
+export const getBaseUrl = (): string => {
   if (process.env.EXPO_PUBLIC_API_URL) {
     return trimTrailingSlash(process.env.EXPO_PUBLIC_API_URL);
   }
@@ -97,13 +98,16 @@ export const getBaseUrl = () => {
     return getDevBaseUrl();
   }
 
-  throw new Error('EXPO_PUBLIC_API_URL is required outside development.');
+  // Requests are rejected by the interceptor below with a user-safe message.
+  // Do not expose configuration names or infrastructure details to users.
+  return '';
 };
 
 export const API_URL = getBaseUrl();
+export const isApiConfigured = Boolean(API_URL);
 
 if (__DEV__) {
-  console.log(`[API] Using base URL: ${API_URL}`);
+  logger.debug('API client configured');
 }
 
 const apiClient = axios.create({
@@ -116,13 +120,20 @@ const apiClient = axios.create({
 
 // Interceptor to add bearer auth.
 apiClient.interceptors.request.use(async (config) => {
+  if (!isApiConfigured) {
+    return Promise.reject({
+      code: 'APP_CONFIG',
+      config: { url: config.url },
+    });
+  }
+
   try {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
   } catch (err) {
-    console.error('Error fetching auth token from SecureStore', err);
+    logger.error('Secure token read failed', err);
   }
   return config;
 });
@@ -147,13 +158,7 @@ apiClient.interceptors.response.use(
     if (error && typeof error === 'object') {
       error.userMessage = friendlyMessage;
       error.message = friendlyMessage;
-      if (
-        error.response?.data &&
-        typeof error.response.data === 'object' &&
-        (error.response.status === 401 ||
-          error.response.status === 403 ||
-          error.response.status >= 500)
-      ) {
+      if (error.response?.data && typeof error.response.data === 'object') {
         error.response.data = {
           ...error.response.data,
           error: friendlyMessage,

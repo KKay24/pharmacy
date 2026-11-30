@@ -1,11 +1,12 @@
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet } from 'react-native';
 import { Text, View } from '@/components/Themed';
-import { API_URL } from '@/api/client';
+import { ScreenSafeArea } from '@/components/ui/ScreenSafeArea';
+import { STACK_CONTENT_EDGES } from '@/utils/safeArea';
 
 export default function ModalScreen() {
   return (
-    <View style={styles.container}>
+    <ScreenSafeArea style={styles.container} edges={STACK_CONTENT_EDGES}>
       <Text style={styles.title}>About MediQuick Mobile</Text>
       <View style={styles.separator} lightColor="#eee" darkColor="rgba(255,255,255,0.1)" />
       
@@ -15,12 +16,12 @@ export default function ModalScreen() {
       </Text>
 
       <View style={styles.infoBox}>
-        <Text style={styles.infoLabel}>Connected Backend:</Text>
-        <Text style={styles.infoValue}>{API_URL}</Text>
+        <Text style={styles.infoLabel}>Service status</Text>
+        <Text style={styles.infoValue}>MediQuick services are protected and available when you sign in.</Text>
       </View>
 
       <StatusBar style={Platform.OS === 'ios' ? 'light' : 'auto'} />
-    </View>
+    </ScreenSafeArea>
   );
 }
 

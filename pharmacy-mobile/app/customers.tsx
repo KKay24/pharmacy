@@ -33,6 +33,7 @@ import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RoleGuard } from '@/components/ui/RoleGuard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { logger } from '@/utils/logger';
 
 export default function CustomersScreen() {
   const insets = useSafeAreaInsets();
@@ -53,7 +54,7 @@ export default function CustomersScreen() {
       const data = response.data?.data || (Array.isArray(response.data) ? response.data : []);
       setCustomers(data);
     } catch (err) {
-      console.warn('Failed to load customers', err);
+      logger.warn('Customers load failed', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -90,7 +91,7 @@ export default function CustomersScreen() {
       const res = await apiClient.get(`/api/customers/${patient.id}`);
       setPatientHistory(res.data);
     } catch (err) {
-      console.warn('Failed to fetch patient history', err);
+      logger.warn('Patient history load failed', err);
       setPatientHistory(null);
     } finally {
       setLoadingHistory(false);
@@ -120,7 +121,7 @@ export default function CustomersScreen() {
               </Text>
             </View>
           </View>
-  
+
           <SearchInput
             value={search}
             onChangeText={setSearch}
@@ -128,7 +129,7 @@ export default function CustomersScreen() {
             style={{ marginTop: 8 }}
           />
         </View>
-  
+
         {/* Patients List */}
         <FlatList
           data={filteredCustomers}
@@ -196,7 +197,7 @@ export default function CustomersScreen() {
                     size="sm"
                   />
                 </View>
-  
+
                 {hasAllergies ? (
                   <View style={[styles.allergyBanner, { backgroundColor: theme.dangerSoft, borderColor: theme.danger }]}>
                     <ShieldAlert size={14} color={theme.danger} />
@@ -205,7 +206,7 @@ export default function CustomersScreen() {
                     </Text>
                   </View>
                 ) : null}
-  
+
                 {item.phone ? (
                   <View style={[styles.actionsRow, { borderTopColor: theme.borderLight }]}>
                     <Pressable
@@ -235,11 +236,11 @@ export default function CustomersScreen() {
             ) : null
           }
         />
-  
+
         {/* Patient History Detail Modal */}
         <Modal visible={!!selectedPatient} transparent animationType="slide">
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalSheet, { backgroundColor: theme.surface }]}>
+            <View style={[styles.modalSheet, { backgroundColor: theme.surface, paddingBottom: layout.spacing.xl + insets.bottom }]}>
               <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
                 <View>
                   <Text style={[styles.modalTitle, { color: theme.navigation }]}>
@@ -253,8 +254,8 @@ export default function CustomersScreen() {
                   <X size={20} color={theme.mutedText} />
                 </Pressable>
               </View>
-  
-              <ScrollView style={{ marginTop: 12 }}>
+
+              <ScrollView style={{ marginTop: 12 }} contentContainerStyle={{ paddingBottom: layout.spacing.md }}>
                 {selectedPatient ? (
                   <>
                     <View style={[styles.infoSection, { backgroundColor: theme.surfaceMuted }]}>
@@ -280,7 +281,7 @@ export default function CustomersScreen() {
                         </Text>
                       </Text>
                     </View>
-  
+
                     <View style={{ marginTop: 14 }}>
                       <Text style={[styles.infoSectionTitle, { color: theme.mutedText, marginBottom: 8 }]}>
                         RECENT DISPENSED TRANSACTIONS

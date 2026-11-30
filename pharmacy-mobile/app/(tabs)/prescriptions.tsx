@@ -7,7 +7,6 @@ import {
   Alert,
 } from 'react-native';
 import { Text, View } from '@/components/Themed';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import {
   FileText,
@@ -21,18 +20,21 @@ import {
   ClipboardList,
 } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
+import { ScreenSafeArea } from '@/components/ui/ScreenSafeArea';
+import { TAB_SCREEN_EDGES } from '@/utils/safeArea';
+import { canViewStaffWorkspace } from '@/utils/accountAccess';
 
 export default function PrescriptionsTabScreen() {
-  const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const isStaff = Boolean(user && ['admin', 'manager', 'user'].includes(user.role?.toLowerCase() || ''));
+  const isStaff = canViewStaffWorkspace(user);
 
   return (
-    <ScrollView
-      style={[styles.container, { paddingTop: insets.top }]}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
+    <ScreenSafeArea backgroundColor="#ffffff" edges={TAB_SCREEN_EDGES}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.rxBadge}>
@@ -115,7 +117,8 @@ export default function PrescriptionsTabScreen() {
           <Text style={styles.stepText}>Order confirmed for pickup or swift doorstep delivery.</Text>
         </View>
       </View>
-    </ScrollView>
+      </ScrollView>
+    </ScreenSafeArea>
   );
 }
 

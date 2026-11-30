@@ -42,6 +42,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { getMedicineBatches, getMedicineCurrentPrice, getMedicineTotalQuantity } from '@/utils/inventory';
 import { RoleGuard } from '@/components/ui/RoleGuard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { logger } from '@/utils/logger';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 
 interface Batch {
   id?: number;
@@ -166,11 +168,9 @@ export default function InventoryScreen() {
       if (catRes.status === 'fulfilled') {
         setCategories(Array.isArray(catRes.value.data) ? catRes.value.data : []);
       }
-    } catch (err: any) {
-      console.error('Failed to load inventory', err);
-      setError(
-        err?.response?.data?.message || err?.message || 'Failed to load inventory from server.'
-      );
+    } catch (err: unknown) {
+      logger.error('Inventory load failed', err);
+      setError(resolveMobileErrorMessage(err, { fallback: 'Failed to load inventory from server.' }));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -288,8 +288,7 @@ export default function InventoryScreen() {
               Alert.alert('Deleted', `${med.name} removed from inventory.`);
               loadInventory();
             } catch (err: unknown) {
-              const reqErr = err as { response?: { data?: { error?: string } } };
-              Alert.alert('Error', reqErr.response?.data?.error || 'Failed to delete medicine.');
+              Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to delete medicine.' }));
             }
           },
         },
@@ -349,8 +348,7 @@ export default function InventoryScreen() {
       await loadInventory();
       Alert.alert('Batch Added', 'The new batch is now available in inventory.');
     } catch (err: unknown) {
-      const reqErr = err as { response?: { data?: { message?: string; error?: string } } };
-      Alert.alert('Error', reqErr.response?.data?.message || reqErr.response?.data?.error || 'Failed to add stock batch.');
+      Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to add stock batch.' }));
     } finally {
       setSavingBatch(false);
     }
@@ -374,8 +372,7 @@ export default function InventoryScreen() {
               await loadInventory();
               Alert.alert('Batch Removed', 'The batch was removed from active inventory.');
             } catch (err: unknown) {
-              const reqErr = err as { response?: { data?: { message?: string; error?: string } } };
-              Alert.alert('Error', reqErr.response?.data?.message || reqErr.response?.data?.error || 'Failed to remove stock batch.');
+              Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to remove stock batch.' }));
             } finally {
               setSavingBatch(false);
             }
@@ -404,8 +401,7 @@ export default function InventoryScreen() {
       Alert.alert('Updated', 'Medicine details saved.');
       loadInventory();
     } catch (err: unknown) {
-      const reqErr = err as { response?: { data?: { error?: string } } };
-      Alert.alert('Error', reqErr.response?.data?.error || 'Failed to update medicine.');
+      Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to update medicine.' }));
     } finally {
       setSavingEdit(false);
     }
@@ -429,7 +425,7 @@ export default function InventoryScreen() {
   }
 
   return (
-    <RoleGuard page="inventory">
+    <RoleGuard page="inventory" protectTop>
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         {/* Top Header & Search */}
         <View
@@ -690,7 +686,7 @@ export default function InventoryScreen() {
         {/* Edit Modal */}
         <Modal visible={!!editingItem} transparent animationType="slide">
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalSheet, { backgroundColor: theme.surface }]}>
+            <View style={[styles.modalSheet, { backgroundColor: theme.surface, paddingBottom: layout.spacing.xl + insets.bottom }]}>
               <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
                 <Text style={[styles.modalSheetTitle, { color: theme.text }]}>
                   Edit Medicine Details
@@ -700,7 +696,7 @@ export default function InventoryScreen() {
                 </Pressable>
               </View>
 
-              <ScrollView style={{ marginTop: 12 }}>
+              <ScrollView style={{ marginTop: 12 }} contentContainerStyle={{ paddingBottom: layout.spacing.md }} keyboardShouldPersistTaps="handled">
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Medicine Name</Text>
                 <TextInput
                   value={editName}

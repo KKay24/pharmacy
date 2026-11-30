@@ -33,6 +33,8 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RoleGuard } from '@/components/ui/RoleGuard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { logger } from '@/utils/logger';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 
 const EXPENSE_CATEGORIES = [
   'Operating',
@@ -66,7 +68,7 @@ export default function ExpensesScreen() {
       const data = Array.isArray(response.data) ? response.data : response.data?.data || [];
       setExpenses(data);
     } catch (err) {
-      console.warn('Failed to load expenses', err);
+      logger.warn('Expenses load failed', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -132,8 +134,7 @@ export default function ExpensesScreen() {
       Alert.alert('Expense Recorded', 'Operational expense has been logged.');
       loadExpenses();
     } catch (err: unknown) {
-      const reqErr = err as { response?: { data?: { error?: string } } };
-      Alert.alert('Error', reqErr.response?.data?.error || 'Failed to record expense.');
+      Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to record expense.' }));
     } finally {
       setSubmitting(false);
     }
@@ -151,8 +152,7 @@ export default function ExpensesScreen() {
             Alert.alert('Deleted', 'Expense record removed.');
             loadExpenses();
           } catch (err: unknown) {
-            const reqErr = err as { response?: { data?: { error?: string } } };
-            Alert.alert('Error', reqErr.response?.data?.error || 'Failed to delete expense.');
+            Alert.alert('Error', resolveMobileErrorMessage(err, { fallback: 'Failed to delete expense.' }));
           }
         },
       },
@@ -199,7 +199,7 @@ export default function ExpensesScreen() {
               leftIcon={<Plus size={16} color="#ffffff" />}
             />
           </View>
-  
+
           <SearchInput
             value={search}
             onChangeText={setSearch}
@@ -207,7 +207,7 @@ export default function ExpensesScreen() {
             style={{ marginTop: 8 }}
           />
         </View>
-  
+
         {/* Expense List */}
         <FlatList
           data={filteredExpenses}
@@ -265,13 +265,13 @@ export default function ExpensesScreen() {
                   K {Number(item.amount || 0).toFixed(2)}
                 </Text>
               </View>
-  
+
               {item.description ? (
                 <Text style={[styles.expenseDesc, { color: theme.textSecondary }]}>
                   {item.description}
                 </Text>
               ) : null}
-  
+
               <View style={[styles.actionsRow, { borderTopColor: theme.borderLight }]}>
                 <Text style={[styles.loggedBy, { color: theme.mutedText }]}>
                   Ref #{item.id}
@@ -296,11 +296,11 @@ export default function ExpensesScreen() {
             ) : null
           }
         />
-  
+
         {/* Add Expense Modal */}
         <Modal visible={showAddModal} transparent animationType="slide">
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalSheet, { backgroundColor: theme.surface }]}>
+            <View style={[styles.modalSheet, { backgroundColor: theme.surface, paddingBottom: layout.spacing.xl + insets.bottom }]}>
               <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
                 <Text style={[styles.modalTitle, { color: theme.navigation }]}>
                   Record Operational Expense
@@ -309,8 +309,8 @@ export default function ExpensesScreen() {
                   <X size={20} color={theme.mutedText} />
                 </Pressable>
               </View>
-  
-              <ScrollView style={{ marginTop: 12 }}>
+
+              <ScrollView style={{ marginTop: 12 }} contentContainerStyle={{ paddingBottom: layout.spacing.md }} keyboardShouldPersistTaps="handled">
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Category</Text>
                 <View style={styles.catChipsGrid}>
                   {EXPENSE_CATEGORIES.map((cat) => {
@@ -339,7 +339,7 @@ export default function ExpensesScreen() {
                     );
                   })}
                 </View>
-  
+
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Amount (ZMW / K) *</Text>
                 <TextInput
                   value={amount}
@@ -349,7 +349,7 @@ export default function ExpensesScreen() {
                   placeholderTextColor={theme.mutedText}
                   style={[styles.input, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Description</Text>
                 <TextInput
                   value={description}
@@ -358,7 +358,7 @@ export default function ExpensesScreen() {
                   placeholderTextColor={theme.mutedText}
                   style={[styles.input, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Date (YYYY-MM-DD)</Text>
                 <TextInput
                   value={date}
@@ -367,7 +367,7 @@ export default function ExpensesScreen() {
                   placeholderTextColor={theme.mutedText}
                   style={[styles.input, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
                 />
-  
+
                 <View style={{ marginTop: 16 }}>
                   <Button
                     title={submitting ? 'Recording...' : 'Record Expense'}

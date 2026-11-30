@@ -17,6 +17,8 @@ import {
   NativeScrollEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { logger } from '@/utils/logger';
+import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   Search,
@@ -280,13 +282,12 @@ export default function HomeScreen() {
             return [...prev, ...newItems];
           });
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (currentSeq !== reqSeqRef.current) return;
-        console.warn('Failed to fetch products from database:', err);
-        const msg =
-          err?.response?.data?.message ||
-          err?.message ||
-          'Failed to load products from database.';
+        logger.warn('Storefront products load failed', err);
+        const msg = resolveMobileErrorMessage(err, {
+          fallback: 'Failed to load products from database.',
+        });
         if (targetPage === 1) {
           setError(msg);
         } else {

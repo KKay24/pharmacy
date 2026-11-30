@@ -31,11 +31,12 @@ import Colors from '@/constants/Colors';
 import { layout } from '@/constants/theme';
 import apiClient from '@/api/client';
 import { Badge } from '@/components/ui/Badge';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { ScreenSafeArea } from '@/components/ui/ScreenSafeArea';
+import { TAB_SCREEN_EDGES } from '@/utils/safeArea';
+import { logger } from '@/utils/logger';
 
 export default function OperationsScreen() {
-  const insets = useSafeAreaInsets();
   const { user, canAccess } = useAuth();
   const colorScheme = useColorScheme() ?? 'light';
   const theme = Colors[colorScheme];
@@ -62,7 +63,7 @@ export default function OperationsScreen() {
         setNewInquiriesCount(inquiriesRes.value.data?.pagination?.total || 0);
       }
     } catch (e) {
-      console.warn('Could not load operational counts', e);
+      logger.warn('Operational counts unavailable', e);
     } finally {
       setRefreshing(false);
     }
@@ -76,7 +77,8 @@ export default function OperationsScreen() {
 
   if (!user) {
     return (
-      <View style={[styles.accessDenied, { backgroundColor: theme.background }]}>
+      <ScreenSafeArea backgroundColor={theme.background} edges={TAB_SCREEN_EDGES}>
+      <View style={styles.accessDenied}>
         <View style={[styles.deniedIcon, { backgroundColor: theme.primarySoft }]}>
           <ShieldCheck size={48} color={theme.primary} />
         </View>
@@ -91,6 +93,7 @@ export default function OperationsScreen() {
           <Text style={styles.signInBtnText}>Sign In to Continue</Text>
         </Pressable>
       </View>
+      </ScreenSafeArea>
     );
   }
 
@@ -255,23 +258,21 @@ export default function OperationsScreen() {
 
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: theme.background }]}
-      contentContainerStyle={[
-        styles.content,
-        { paddingTop: Math.max(insets.top, 12) + layout.spacing.sm },
-      ]}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            loadOperationalCounts();
-          }}
-          tintColor={theme.primary}
-        />
-      }
-    >
+    <ScreenSafeArea backgroundColor={theme.background} edges={TAB_SCREEN_EDGES}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadOperationalCounts();
+            }}
+            tintColor={theme.primary}
+          />
+        }
+      >
       {/* Banner */}
       <View style={[styles.banner, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <View style={styles.bannerRow}>
@@ -341,7 +342,8 @@ export default function OperationsScreen() {
       </View>
 
       <View style={styles.footerSpacing} />
-    </ScrollView>
+      </ScrollView>
+    </ScreenSafeArea>
   );
 }
 

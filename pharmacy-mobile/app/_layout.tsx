@@ -80,7 +80,7 @@ function InitialLayout() {
         {/* Tab Navigator */}
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'System Information' }} />
+        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'About MediQuick' }} />
 
         {/* Staff & Operations Screens */}
         <Stack.Screen name="dashboard" options={{ title: 'Executive Dashboard' }} />

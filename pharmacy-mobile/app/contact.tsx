@@ -14,7 +14,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Phone, Mail, MapPin, CheckCheck } from 'lucide-react-native';
 import { useTheme } from '../constants/theme';
-import { API_BASE_URL } from '../constants/api';
+import apiClient from '../api/client';
+import { resolveMobileErrorMessage } from '../utils/errorMessages';
+import { STACK_CONTENT_EDGES } from '../utils/safeArea';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 
@@ -39,6 +41,7 @@ export default function ContactScreen() {
   const [sent, setSent] = useState(false);
 
   const handleSubmit = async () => {
+    if (submitting) return;
     if (!name.trim()) {
       Alert.alert('Required Field', 'Please provide your full name.');
       return;
@@ -54,26 +57,23 @@ export default function ContactScreen() {
 
     setSubmitting(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/support/inquiries`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      await apiClient.post('/api/support/inquiries', {
           name: name.trim(),
           phone: phone.trim(),
           email: email.trim() || undefined,
           inquiryType,
           message: message.trim(),
-        }),
       });
 
-      if (res.ok) {
-        setSent(true);
-      } else {
-        const errJson = await res.json().catch(() => ({}));
-        Alert.alert('Error', errJson.error || 'Failed to submit inquiry.');
-      }
-    } catch (e: any) {
-      Alert.alert('Error', e.message || 'Network connection failed.');
+      setSent(true);
+    } catch (error: unknown) {
+      Alert.alert(
+        'Unable to Send Inquiry',
+        resolveMobileErrorMessage(error, {
+          context: 'contact',
+          fallback: 'We could not send your inquiry. Please try again.',
+        })
+      );
     } finally {
       setSubmitting(false);
     }
@@ -92,12 +92,16 @@ export default function ContactScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['bottom']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={STACK_CONTENT_EDGES}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+        >
           {/* Header */}
           <View style={styles.header}>
             <Text style={[styles.headerTitle, { color: colors.text }]}>Get In Touch</Text>
