@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -15,6 +14,9 @@ import {
   View,
 } from 'react-native';
 import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as MailComposer from 'expo-mail-composer';
+import { File as ExpoFile, Paths } from 'expo-file-system';
 import {
   Bluetooth,
   CheckCircle2,
@@ -29,14 +31,12 @@ import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { layout } from '@/constants/theme';
 import { Button } from '@/components/ui/Button';
-import apiClient from '@/api/client';
-import { resolveMobileErrorMessage } from '@/utils/errorMessages';
 import { logger } from '@/utils/logger';
 import {
   ConfirmedSaleReceipt,
   PHARMACY_RECEIPT_HEADER,
+  buildReceiptPdfFileName,
   buildReceiptPrintHtml,
-  createReceiptWhatsAppUrl,
   formatReceiptMoney,
   formatReceiptPlainText,
 } from '@/utils/receipt';
@@ -46,6 +46,8 @@ interface ReceiptModalProps {
   receipt: ConfirmedSaleReceipt | null;
   onClose: () => void;
 }
+
+type ActiveAction = 'print' | 'whatsapp' | 'share' | 'bluetooth' | 'email' | null;
 
 const MONO_FONT = Platform.select({
   ios: 'Courier',
@@ -59,117 +61,176 @@ export function ReceiptModal({ visible, receipt, onClose }: ReceiptModalProps) {
   const theme = Colors[colorScheme];
 
   const [receiptEmail, setReceiptEmail] = useState('');
-  const [emailSending, setEmailSending] = useState(false);
-  const [emailStatus, setEmailStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null
-  );
-  const [printing, setPrinting] = useState(false);
-  const [bluetoothNotice, setBluetoothNotice] = useState<string | null>(null);
+  const [activeAction, setActiveAction] = useState<ActiveAction>(null);
+  const [statusFeedback, setStatusFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const cachedPdfUriRef = useRef<string | null>(null);
+  const cachedReceiptNoRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (visible && receipt) {
       setReceiptEmail(receipt.customerEmail || '');
-      setEmailStatus(null);
-      setBluetoothNotice(null);
+      setStatusFeedback(null);
+      if (cachedReceiptNoRef.current !== receipt.receiptNo) {
+        cachedPdfUriRef.current = null;
+        cachedReceiptNoRef.current = receipt.receiptNo;
+      }
     }
   }, [visible, receipt]);
 
   if (!receipt) return null;
 
+  const isBusy = activeAction !== null;
+
+  const ensureReceiptPdfUri = async (): Promise<string> => {
+    if (cachedPdfUriRef.current && cachedReceiptNoRef.current === receipt.receiptNo) {
+      try {
+        const existing = new ExpoFile(cachedPdfUriRef.current);
+        if (existing.exists) {
+          return existing.uri;
+        }
+      } catch {
+        // regenerate below
+      }
+    }
+
+    const html = buildReceiptPrintHtml(receipt);
+    const { uri: tempUri } = await Print.printToFileAsync({ html });
+
+    try {
+      const targetFile = new ExpoFile(Paths.cache, buildReceiptPdfFileName(receipt.receiptNo));
+      if (targetFile.exists) {
+        targetFile.delete();
+      }
+      const sourceFile = new ExpoFile(tempUri);
+      await sourceFile.copy(targetFile);
+      cachedPdfUriRef.current = targetFile.uri;
+      cachedReceiptNoRef.current = receipt.receiptNo;
+      return targetFile.uri;
+    } catch (copyErr: unknown) {
+      logger.warn('Receipt PDF rename failed, using generated temp URI', copyErr);
+      cachedPdfUriRef.current = tempUri;
+      cachedReceiptNoRef.current = receipt.receiptNo;
+      return tempUri;
+    }
+  };
+
+  const sharePdfFile = async (
+    action: Exclude<ActiveAction, null | 'print' | 'email'>,
+    dialogTitle: string
+  ) => {
+    if (isBusy) return;
+    setActiveAction(action);
+    setStatusFeedback(null);
+    try {
+      const pdfUri = await ensureReceiptPdfUri();
+      const sharingAvailable = await Sharing.isAvailableAsync();
+      if (sharingAvailable) {
+        await Sharing.shareAsync(pdfUri, {
+          mimeType: 'application/pdf',
+          UTI: 'com.adobe.pdf',
+          dialogTitle,
+        });
+      } else {
+        await Share.share({
+          title: `Receipt ${receipt.receiptNo}`,
+          message: formatReceiptPlainText(receipt),
+          url: pdfUri,
+        });
+      }
+    } catch (err: unknown) {
+      logger.warn('Receipt PDF share failed', err, { action });
+      Alert.alert(
+        'PDF Share Unavailable',
+        'Could not prepare the receipt PDF on this device. Please try Print / Save PDF.'
+      );
+    } finally {
+      setActiveAction(null);
+    }
+  };
+
   const handlePrintOrPdf = async () => {
-    if (printing) return;
-    setPrinting(true);
+    if (isBusy) return;
+    setActiveAction('print');
+    setStatusFeedback(null);
     try {
       const html = buildReceiptPrintHtml(receipt);
       await Print.printAsync({ html });
     } catch (err: unknown) {
-      logger.warn('Receipt print dialog unavailable, falling back to share', err);
-      try {
-        await Share.share({
-          title: `Receipt ${receipt.receiptNo}`,
-          message: formatReceiptPlainText(receipt),
-        });
-      } catch (shareErr: unknown) {
-        logger.warn('Receipt share fallback failed', shareErr);
-        Alert.alert(
-          'Print Unavailable',
-          'Could not open the print dialog on this device. You can still share or email the receipt.'
-        );
-      }
-    } finally {
-      setPrinting(false);
-    }
-  };
-
-  const handleShareReceipt = async () => {
-    try {
-      await Share.share({
-        title: `Receipt ${receipt.receiptNo}`,
-        message: formatReceiptPlainText(receipt),
-      });
-    } catch (err: unknown) {
-      logger.warn('Receipt share failed', err);
-    }
-  };
-
-  const handleWhatsAppShare = async () => {
-    const url = createReceiptWhatsAppUrl(receipt, receipt.customerPhone);
-    try {
-      await Linking.openURL(url);
-    } catch (err: unknown) {
-      logger.warn('WhatsApp open failed', err);
+      logger.warn('Receipt print dialog failed', err);
       Alert.alert(
-        'WhatsApp Unavailable',
-        'Could not open WhatsApp on this device. Use Share Receipt or Email Receipt instead.'
+        'Print Unavailable',
+        'Could not open the print dialog on this device. Try Share PDF instead.'
       );
+    } finally {
+      setActiveAction(null);
     }
   };
 
-  const handleBluetoothInfo = () => {
-    setBluetoothNotice((prev) =>
-      prev
-        ? null
-        : 'Pair your Bluetooth thermal printer in device settings, then tap Print / Save PDF and select it from the system print dialog.'
-    );
-  };
-
-  const handleEmailReceipt = async () => {
+  const handleEmailReceiptPdf = async () => {
+    if (isBusy) return;
     const trimmedEmail = receiptEmail.trim();
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setEmailStatus({ type: 'error', text: 'Please enter a valid customer email address.' });
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setStatusFeedback({
+        type: 'error',
+        text: 'Please enter a valid customer email address.',
+      });
       return;
     }
-    if (!receipt.saleId) {
-      setEmailStatus({ type: 'error', text: 'This receipt cannot be emailed right now.' });
-      return;
-    }
-    if (emailSending) return;
 
-    setEmailSending(true);
-    setEmailStatus(null);
+    setActiveAction('email');
+    setStatusFeedback(null);
     try {
-      const response = await apiClient.post<{ success?: boolean }>(
-        `/api/sales/${receipt.saleId}/email-receipt`,
-        { email: trimmedEmail }
-      );
-      if (response.data?.success !== true) {
-        setEmailStatus({
-          type: 'error',
-          text: 'The server did not confirm that the receipt email was sent.',
+      const pdfUri = await ensureReceiptPdfUri();
+      const mailAvailable = await MailComposer.isAvailableAsync();
+
+      if (mailAvailable) {
+        const result = await MailComposer.composeAsync({
+          recipients: trimmedEmail ? [trimmedEmail] : [],
+          subject: `${PHARMACY_RECEIPT_HEADER.name} Receipt ${receipt.receiptNo}`,
+          body: `Please find attached your ${PHARMACY_RECEIPT_HEADER.name} PDF receipt (${receipt.receiptNo}) for ${formatReceiptMoney(receipt.totalToPay)}.\n\nThank you for shopping with us!`,
+          attachments: [pdfUri],
         });
+
+        if (result.status === MailComposer.MailComposerStatus.SENT) {
+          setStatusFeedback({
+            type: 'success',
+            text: trimmedEmail
+              ? `Receipt PDF sent to ${trimmedEmail}`
+              : 'Receipt PDF email sent.',
+          });
+        } else if (result.status === MailComposer.MailComposerStatus.SAVED) {
+          setStatusFeedback({
+            type: 'success',
+            text: 'Receipt PDF email saved as a draft.',
+          });
+        }
       } else {
-        setEmailStatus({ type: 'success', text: `Receipt emailed to ${trimmedEmail}` });
+        const sharingAvailable = await Sharing.isAvailableAsync();
+        if (sharingAvailable) {
+          await Sharing.shareAsync(pdfUri, {
+            mimeType: 'application/pdf',
+            UTI: 'com.adobe.pdf',
+            dialogTitle: 'Email Receipt PDF',
+          });
+        } else {
+          setStatusFeedback({
+            type: 'error',
+            text: 'No email app is configured on this device. Use Share PDF instead.',
+          });
+        }
       }
     } catch (err: unknown) {
-      logger.warn('Receipt email failed', err);
-      setEmailStatus({
+      logger.warn('Receipt PDF email failed', err);
+      setStatusFeedback({
         type: 'error',
-        text: resolveMobileErrorMessage(err, {
-          fallback: 'Receipt email could not be sent. Please try again.',
-        }),
+        text: 'Could not open email with the receipt PDF. Try Share PDF instead.',
       });
     } finally {
-      setEmailSending(false);
+      setActiveAction(null);
     }
   };
 
@@ -324,18 +385,18 @@ export function ReceiptModal({ visible, receipt, onClose }: ReceiptModalProps) {
               </View>
             </View>
 
-            {/* Quick Actions (matching web PosPage.js) */}
+            {/* Quick PDF Actions */}
             <View style={styles.actionsGrid}>
               <Pressable
                 accessibilityRole="button"
-                disabled={printing}
+                disabled={isBusy}
                 onPress={handlePrintOrPdf}
                 style={({ pressed }) => [
                   styles.actionChip,
-                  { backgroundColor: theme.primary, opacity: pressed || printing ? 0.8 : 1 },
+                  { backgroundColor: theme.primary, opacity: pressed || isBusy ? 0.75 : 1 },
                 ]}
               >
-                {printing ? (
+                {activeAction === 'print' ? (
                   <ActivityIndicator size="small" color="#ffffff" />
                 ) : (
                   <Printer size={15} color="#ffffff" />
@@ -345,135 +406,138 @@ export function ReceiptModal({ visible, receipt, onClose }: ReceiptModalProps) {
 
               <Pressable
                 accessibilityRole="button"
-                onPress={handleWhatsAppShare}
+                disabled={isBusy}
+                onPress={() => void sharePdfFile('whatsapp', 'Share Receipt PDF on WhatsApp')}
                 style={({ pressed }) => [
                   styles.actionChip,
-                  { backgroundColor: '#16a34a', opacity: pressed ? 0.85 : 1 },
+                  { backgroundColor: '#16a34a', opacity: pressed || isBusy ? 0.75 : 1 },
                 ]}
               >
-                <MessageCircle size={15} color="#ffffff" />
-                <Text style={styles.actionChipPrimaryText}>Open WhatsApp</Text>
+                {activeAction === 'whatsapp' ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <MessageCircle size={15} color="#ffffff" />
+                )}
+                <Text style={styles.actionChipPrimaryText}>WhatsApp PDF</Text>
               </Pressable>
 
               <Pressable
                 accessibilityRole="button"
-                onPress={handleShareReceipt}
+                disabled={isBusy}
+                onPress={() => void sharePdfFile('share', 'Share Receipt PDF')}
                 style={({ pressed }) => [
                   styles.actionChip,
                   {
                     backgroundColor: theme.surfaceMuted,
                     borderWidth: 1,
                     borderColor: theme.border,
-                    opacity: pressed ? 0.8 : 1,
+                    opacity: pressed || isBusy ? 0.75 : 1,
                   },
                 ]}
               >
-                <Share2 size={15} color={theme.text} />
-                <Text style={[styles.actionChipSecondaryText, { color: theme.text }]}>Share</Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                onPress={handleBluetoothInfo}
-                style={({ pressed }) => [
-                  styles.actionChip,
-                  {
-                    backgroundColor: theme.surfaceMuted,
-                    borderWidth: 1,
-                    borderColor: theme.border,
-                    opacity: pressed ? 0.8 : 1,
-                  },
-                ]}
-              >
-                <Bluetooth size={15} color={theme.text} />
+                {activeAction === 'share' ? (
+                  <ActivityIndicator size="small" color={theme.text} />
+                ) : (
+                  <Share2 size={15} color={theme.text} />
+                )}
                 <Text style={[styles.actionChipSecondaryText, { color: theme.text }]}>
-                  Bluetooth Printer
+                  Share PDF
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                disabled={isBusy}
+                onPress={() => void sharePdfFile('bluetooth', 'Send Receipt PDF via Bluetooth')}
+                style={({ pressed }) => [
+                  styles.actionChip,
+                  {
+                    backgroundColor: theme.surfaceMuted,
+                    borderWidth: 1,
+                    borderColor: theme.border,
+                    opacity: pressed || isBusy ? 0.75 : 1,
+                  },
+                ]}
+              >
+                {activeAction === 'bluetooth' ? (
+                  <ActivityIndicator size="small" color={theme.text} />
+                ) : (
+                  <Bluetooth size={15} color={theme.text} />
+                )}
+                <Text style={[styles.actionChipSecondaryText, { color: theme.text }]}>
+                  Bluetooth PDF
                 </Text>
               </Pressable>
             </View>
 
             <Text style={[styles.helperNote, { color: theme.mutedText }]}>
-              WhatsApp opens a prefilled summary; it does not send automatically or attach a PDF.
+              Generates {buildReceiptPdfFileName(receipt.receiptNo)} — choose WhatsApp, Bluetooth,
+              or any app to send the PDF directly.
             </Text>
 
-            {bluetoothNotice ? (
-              <View
-                style={[
-                  styles.noticeBox,
-                  { backgroundColor: theme.surfaceMuted, borderColor: theme.border },
-                ]}
-              >
-                <Text style={[styles.noticeText, { color: theme.textSecondary }]}>
-                  {bluetoothNotice}
+            {/* Email Receipt as PDF Attachment */}
+            <View
+              style={[
+                styles.emailCard,
+                { backgroundColor: theme.surfaceMuted, borderColor: theme.border },
+              ]}
+            >
+              <View style={styles.emailHeader}>
+                <Mail size={15} color={theme.primary} />
+                <Text style={[styles.emailLabel, { color: theme.text }]}>Email Receipt PDF</Text>
+              </View>
+              <View style={styles.emailRow}>
+                <TextInput
+                  style={[
+                    styles.emailInput,
+                    {
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
+                      color: theme.text,
+                    },
+                  ]}
+                  placeholder="customer@example.com"
+                  placeholderTextColor={theme.mutedText}
+                  value={receiptEmail}
+                  onChangeText={setReceiptEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!isBusy}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isBusy}
+                  onPress={handleEmailReceiptPdf}
+                  style={({ pressed }) => [
+                    styles.emailSendBtn,
+                    {
+                      backgroundColor: theme.primary,
+                      opacity: isBusy ? 0.5 : pressed ? 0.85 : 1,
+                    },
+                  ]}
+                >
+                  {activeAction === 'email' ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Text style={styles.emailSendText}>Email PDF</Text>
+                  )}
+                </Pressable>
+              </View>
+
+              {statusFeedback ? (
+                <Text
+                  style={[
+                    styles.emailFeedback,
+                    {
+                      color: statusFeedback.type === 'success' ? theme.success : theme.danger,
+                    },
+                  ]}
+                >
+                  {statusFeedback.text}
                 </Text>
-              </View>
-            ) : null}
-
-            {/* Email Receipt Form */}
-            {receipt.saleId ? (
-              <View
-                style={[
-                  styles.emailCard,
-                  { backgroundColor: theme.surfaceMuted, borderColor: theme.border },
-                ]}
-              >
-                <View style={styles.emailHeader}>
-                  <Mail size={15} color={theme.primary} />
-                  <Text style={[styles.emailLabel, { color: theme.text }]}>Email Receipt</Text>
-                </View>
-                <View style={styles.emailRow}>
-                  <TextInput
-                    style={[
-                      styles.emailInput,
-                      {
-                        backgroundColor: theme.surface,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      },
-                    ]}
-                    placeholder="customer@example.com"
-                    placeholderTextColor={theme.mutedText}
-                    value={receiptEmail}
-                    onChangeText={setReceiptEmail}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!emailSending}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={emailSending || !receiptEmail.trim()}
-                    onPress={handleEmailReceipt}
-                    style={({ pressed }) => [
-                      styles.emailSendBtn,
-                      {
-                        backgroundColor: theme.primary,
-                        opacity: emailSending || !receiptEmail.trim() ? 0.5 : pressed ? 0.85 : 1,
-                      },
-                    ]}
-                  >
-                    {emailSending ? (
-                      <ActivityIndicator size="small" color="#ffffff" />
-                    ) : (
-                      <Text style={styles.emailSendText}>Send</Text>
-                    )}
-                  </Pressable>
-                </View>
-
-                {emailStatus ? (
-                  <Text
-                    style={[
-                      styles.emailFeedback,
-                      {
-                        color: emailStatus.type === 'success' ? theme.success : theme.danger,
-                      },
-                    ]}
-                  >
-                    {emailStatus.text}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
+              ) : null}
+            </View>
           </ScrollView>
 
           <View style={[styles.footer, { borderTopColor: theme.border }]}>
@@ -692,15 +756,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 16,
   },
-  noticeBox: {
-    padding: 10,
-    borderRadius: layout.radius.sm,
-    borderWidth: 1,
-  },
-  noticeText: {
-    fontSize: 12,
-    lineHeight: 17,
-  },
   emailCard: {
     padding: 12,
     borderRadius: layout.radius.md,
@@ -731,7 +786,7 @@ const styles = StyleSheet.create({
   },
   emailSendBtn: {
     height: 42,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     borderRadius: layout.radius.sm,
     alignItems: 'center',
     justifyContent: 'center',

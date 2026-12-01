@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   PHARMACY_RECEIPT_HEADER,
   buildConfirmedReceipt,
+  buildReceiptPdfFileName,
   buildReceiptPrintHtml,
   createReceiptWhatsAppUrl,
   formatReceiptPlainText,
@@ -122,5 +123,17 @@ describe('mobile POS receipt parity with web receipt', () => {
     assert.ok(text.includes('Discount: K 5.00'));
     assert.ok(text.includes('Total: K 85.00'));
     assert.ok(text.includes('Thank you for shopping with us!'));
+  });
+
+  test('buildReceiptPdfFileName generates a filesystem-safe .pdf filename', () => {
+    assert.equal(
+      buildReceiptPdfFileName('MQ-398Z6WK0SHDU0M'),
+      'MediQuick-Receipt-MQ-398Z6WK0SHDU0M.pdf'
+    );
+    assert.equal(
+      buildReceiptPdfFileName('  MQ / 123:456  '),
+      'MediQuick-Receipt-MQ-123-456.pdf'
+    );
+    assert.equal(buildReceiptPdfFileName(''), 'MediQuick-Receipt-Receipt.pdf');
   });
 });

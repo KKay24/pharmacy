@@ -131,6 +131,15 @@ export function formatReceiptMoney(amount: number): string {
   return `K ${Number(amount || 0).toFixed(2)}`;
 }
 
+export function buildReceiptPdfFileName(receiptNo?: string | null): string {
+  const safeRef = String(receiptNo || 'Receipt')
+    .trim()
+    .replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return `MediQuick-Receipt-${safeRef || 'Sale'}.pdf`;
+}
+
 export function createReceiptWhatsAppUrl(
   receipt: ConfirmedSaleReceipt,
   phone?: string | null
