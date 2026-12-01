@@ -124,7 +124,14 @@ export default function OrdersScreen() {
     });
   }, [orders, statusFilter, search]);
 
+  const isValidOrderId = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+
   const updateOrderStatus = async (orderId: number, nextStatus: string, reason = '') => {
+    if (!isValidOrderId(orderId)) {
+      Alert.alert('Error', 'Unable to update this order because its reference is invalid.');
+      return;
+    }
     setUpdatingStatus(true);
     try {
       await apiClient.put(`/api/orders/${orderId}/status`, {
@@ -144,7 +151,10 @@ export default function OrdersScreen() {
   };
 
   const handleConfirmCancel = async () => {
-    if (!cancellingOrder) return;
+    if (!cancellingOrder || !isValidOrderId(cancellingOrder.id)) {
+      Alert.alert('Error', 'Unable to cancel this order because its reference is invalid.');
+      return;
+    }
     setSubmittingCancel(true);
     try {
       await apiClient.put(`/api/orders/${cancellingOrder.id}/status`, {

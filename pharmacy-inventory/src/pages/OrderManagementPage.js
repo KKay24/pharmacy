@@ -32,6 +32,17 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
 }
 
+function isValidPositiveIntId(value) {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return /^[1-9]\d*$/.test(trimmed);
+  }
+  return false;
+}
+
 export default function OrderManagementPage() {
   const { userRole } = useContext(DataContext) || {};
   const [orders, setOrders] = useState([]);
@@ -148,6 +159,10 @@ export default function OrderManagementPage() {
 
   const updateReplenishmentEstimate = async (event, task) => {
     event.preventDefault();
+    if (!task || !isValidPositiveIntId(task.id)) {
+      setReplenishmentError("Invalid replenishment task reference.");
+      return;
+    }
     const values = taskEstimates[task.id] || {};
     setSavingTaskId(task.id);
     setReplenishmentError("");
@@ -174,6 +189,10 @@ export default function OrderManagementPage() {
   };
 
   const updateStatus = async (order, status, reason = "", metadata = {}) => {
+    if (!order || !isValidPositiveIntId(order.id)) {
+      setError("Cannot update order: invalid order ID.");
+      return false;
+    }
     if (status === order.orderStatus) return;
     setSavingOrderId(order.id);
     setError("");
@@ -224,6 +243,10 @@ export default function OrderManagementPage() {
   };
 
   const recordPickupHandover = async (order) => {
+    if (!order || !isValidPositiveIntId(order.id)) {
+      setError("Cannot record pickup handover: invalid order ID.");
+      return;
+    }
     setSavingOrderId(order.id);
     setError("");
     try {

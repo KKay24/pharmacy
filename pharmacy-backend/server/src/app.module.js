@@ -1,7 +1,7 @@
 const path = require('path');
 const express = require('express');
 const { Module } = require('@nestjs/common');
-const { APP_INTERCEPTOR } = require('@nestjs/core');
+const { APP_FILTER, APP_INTERCEPTOR } = require('@nestjs/core');
 const { sequelize } = require('../models');
 const authenticateToken = require('../middleware/auth');
 const requireRole = require('../middleware/roleMiddleware');
@@ -17,6 +17,7 @@ const PermissionsGuard = require('./auth/permissions.guard');
 const AuditService = require('./audit/audit.service');
 const AuditInterceptor = require('./audit/audit.interceptor');
 const RequestValidationMiddleware = require('./common/validation');
+const GlobalHttpExceptionFilter = require('./common/http-exception.filter');
 const { createConcurrencyLimit } = require('./common/concurrency-limit');
 const InventoryController = require('./inventory/inventory.controller');
 const InventoryService = require('./inventory/inventory.service');
@@ -28,6 +29,7 @@ const ExpensesController = require('./expenses/expenses.controller');
 const ExpensesService = require('./expenses/expenses.service');
 const PrescriptionsController = require('./prescriptions/prescriptions.controller');
 const PrescriptionsService = require('./prescriptions/prescriptions.service');
+const { PrescriptionStorageService } = require('./prescriptions/prescription-storage.service');
 const SuppliersController = require('./suppliers/suppliers.controller');
 const SuppliersService = require('./suppliers/suppliers.service');
 const AnalyticsController = require('./analytics/analytics.controller');
@@ -195,8 +197,27 @@ function mountApiFallback(expressApp) {
   }
 
   expressApp.use((error, req, res, next) => {
-    console.error('Unhandled API error:', error.message);
-    res.status(500).json({ error: 'Internal server error' });
+    if (res.headersSent) {
+      return next(error);
+    }
+    if (error?.type === 'entity.parse.failed' || error instanceof SyntaxError) {
+      return res.status(400).json({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'Malformed JSON request body.',
+      });
+    }
+    console.error(JSON.stringify({
+      event: 'unhandled_express_error',
+      method: req?.method || null,
+      path: req?.path || null,
+      errorName: error?.name || 'Error',
+    }));
+    return res.status(500).json({
+      statusCode: 500,
+      error: 'Internal Server Error',
+      message: 'An unexpected error occurred while processing the request.',
+    });
   });
 }
 
@@ -229,6 +250,7 @@ Module({
     CustomersService,
     ExpensesService,
     PrescriptionsService,
+    PrescriptionStorageService,
     SuppliersService,
     AnalyticsService,
     SyncService,
@@ -242,6 +264,10 @@ Module({
     RolesGuard,
     PermissionsGuard,
     AuditService,
+    {
+      provide: APP_FILTER,
+      useClass: GlobalHttpExceptionFilter,
+    },
     {
       provide: APP_INTERCEPTOR,
       useClass: AuditInterceptor,

@@ -14,6 +14,7 @@ process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = '';
 process.env.POSTGRES_URL = '';
 process.env.SQLITE_STORAGE_PATH = join(tempDirectory, 'store.sqlite');
+process.env.PRESCRIPTION_LOCAL_STORAGE_DIR = join(tempDirectory, 'rx-storage');
 process.env.ENABLE_DEMO_SEEDING = 'true';
 process.env.JWT_SECRET = 'store-test-secret-value-12345';
 process.env.ORDER_PAYMENT_WEBHOOK_SECRET = 'store-test-webhook-secret-value-12345';
@@ -672,6 +673,11 @@ describe('Store E-Commerce Endpoints', () => {
       (order) => order.orderNumber === orderResponse.data.order.orderNumber
     ));
 
+    const validPngDataUri = `data:image/png;base64,${Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(768, 0x41),
+    ]).toString('base64')}`;
+
     const prescriptionResponse = await request('/api/prescriptions/upload', {
       method: 'POST',
       headers: { Authorization: `Bearer ${res.data.token}` },
@@ -680,7 +686,7 @@ describe('Store E-Commerce Endpoints', () => {
         patientPhone: res.data.customer.phone,
         deliveryPreference: 'pickup',
         medications: 'Test prescription',
-        fileData: `data:image/png;base64,${'A'.repeat(1024)}`,
+        fileData: validPngDataUri,
       }),
     });
     assert.equal(prescriptionResponse.status, 201);
@@ -688,6 +694,9 @@ describe('Store E-Commerce Endpoints', () => {
       where: { prescriptionNumber: prescriptionResponse.data.prescriptionNumber },
     });
     assert.equal(storedPrescription.customerId, customer.id);
+    assert.equal(storedPrescription.imagePath, null);
+    assert.ok(storedPrescription.documentStorageKey);
+    assert.equal(storedPrescription.documentMimeType, 'image/png');
 
     const accountPrescriptions = await request('/api/prescriptions/my', {
       headers: { Authorization: `Bearer ${res.data.token}` },
@@ -701,12 +710,13 @@ describe('Store E-Commerce Endpoints', () => {
     );
     assert.equal(listedPrescription.imagePath, null);
     assert.equal(listedPrescription.hasDocument, true);
+    assert.equal(listedPrescription.documentStorageKey, undefined);
 
     const documentResponse = await request(
       `/api/prescriptions/my/${storedPrescription.id}/document`,
       { headers: { Authorization: `Bearer ${res.data.token}` } }
     );
     assert.equal(documentResponse.status, 200);
-    assert.equal(documentResponse.data.imagePath, `data:image/png;base64,${'A'.repeat(1024)}`);
+    assert.equal(documentResponse.data.imagePath, validPngDataUri);
   });
 });

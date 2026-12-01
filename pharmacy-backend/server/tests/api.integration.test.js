@@ -119,6 +119,7 @@ before(async () => {
       PORT: String(port),
       NODE_ENV: 'test',
       SQLITE_STORAGE_PATH: sqlitePath,
+      PRESCRIPTION_LOCAL_STORAGE_DIR: join(tempDirectory, 'rx-storage'),
       JWT_SECRET: 'integration-test-secret',
       ORDER_PAYMENT_WEBHOOK_SECRET: 'integration-test-webhook-secret',
       ENABLE_DEMO_SEEDING: 'true',
@@ -382,6 +383,11 @@ test('JSON body limits are small by default and larger only for prescription upl
 });
 
 test('prescription collections omit image payloads and keep document reads separately protected', async () => {
+  const validPngDataUri = `data:image/png;base64,${Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.alloc(768, 0x41),
+  ]).toString('base64')}`;
+
   const createResponse = await fetch(`${baseUrl}/api/prescriptions`, {
     method: 'POST',
     headers: {
@@ -393,11 +399,13 @@ test('prescription collections omit image payloads and keep document reads separ
       patientPhone: '+260970000001',
       prescriptionNumber: `RX-MEM-${Date.now()}`,
       date: new Date().toISOString().slice(0, 10),
-      imagePath: `data:image/png;base64,${'A'.repeat(1024)}`,
+      imagePath: validPngDataUri,
     }),
   });
   assert.equal(createResponse.status, 201);
   const created = await createResponse.json();
+  assert.equal(created.imagePath, null);
+  assert.equal(created.hasDocument, true);
 
   const listResponse = await fetch(`${baseUrl}/api/prescriptions?limit=100`, {
     headers: { Authorization: `Bearer ${authToken}` },
@@ -413,7 +421,7 @@ test('prescription collections omit image payloads and keep document reads separ
     headers: { Authorization: `Bearer ${authToken}` },
   });
   assert.equal(documentResponse.status, 200);
-  assert.equal((await documentResponse.json()).imagePath, created.imagePath);
+  assert.equal((await documentResponse.json()).imagePath, validPngDataUri);
 
   const unauthorizedDocument = await fetch(`${baseUrl}/api/prescriptions/${created.id}/document`);
   assert.equal(unauthorizedDocument.status, 401);

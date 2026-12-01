@@ -24,6 +24,7 @@ const migrationDefinitions = [
   require('../migrations/021-batch-lifecycle-and-traceability'),
   require('../migrations/022-patient-registration-and-sale-customer-type'),
   require('../migrations/023-hybrid-online-order-fulfillment'),
+  require('../migrations/024-prescription-document-storage'),
 ];
 
 function normalizeTableName(table) {

@@ -133,4 +133,23 @@ describe("OrderManagementPage", () => {
     });
     expect(await screen.findByText("Supplier-confirmed estimate saved for ORD-PREORDER-21.")).toBeTruthy();
   });
+
+  it("blocks status update API requests when an order has a missing or invalid ID", async () => {
+    const invalidOrder = { ...order, id: undefined, orderNumber: "ORD-BAD-ID" };
+    apiFetch.mockResolvedValueOnce(jsonResponse({
+      data: [invalidOrder],
+      pagination: { page: 1, totalPages: 1, total: 1 },
+    }));
+
+    render(<OrderManagementPage />);
+    expect(await screen.findByText("ORD-BAD-ID")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Fulfillment status"), {
+      target: { value: "Confirmed" },
+    });
+
+    expect(await screen.findByText("Cannot update order: invalid order ID.")).toBeTruthy();
+    const invalidCall = apiFetch.mock.calls.find(([path]) => String(path).includes("/undefined/"));
+    expect(invalidCall).toBeUndefined();
+  });
 });

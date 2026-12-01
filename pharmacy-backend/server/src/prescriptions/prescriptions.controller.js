@@ -1,4 +1,4 @@
-const { Body, Controller, Get, Inject, Param, Post, Put, Query, UseGuards } = require('@nestjs/common');
+const { Body, Controller, Get, Inject, Param, Post, Put, Query, Res, UseGuards } = require('@nestjs/common');
 const PrescriptionsService = require('./prescriptions.service');
 const AuthGuard = require('../auth/auth.guard');
 const Roles = require('../auth/roles.decorator');
@@ -11,9 +11,11 @@ const PermissionsGuard = require('../auth/permissions.guard');
 class PrescriptionsController {
   constructor(service) { this.service = service; }
   list(query) { return this.service.list(query); }
-  getDocument(params) { return this.service.getDocument(params.id); }
+  getDocument(params, query, res) {
+    return this.service.getDocument(params.id, { format: query?.format, res });
+  }
   create(body) { return this.service.create(body); }
-  updateStatus(params, body) { return this.service.updateStatus(params.id, body.status); }
+  updateStatus(params, body) { return this.service.updateStatus(params.id, body?.status); }
 }
 
 applyClassDecorator(Controller, PrescriptionsController, 'api/prescriptions');
@@ -31,6 +33,8 @@ for (const method of ['create', 'updateStatus']) RequirePermissions(Permissions.
 applyParameterDecorator(Body, PrescriptionsController.prototype, 'create', 0);
 applyParameterDecorator(Query, PrescriptionsController.prototype, 'list', 0);
 applyParameterDecorator(Param, PrescriptionsController.prototype, 'getDocument', 0);
+applyParameterDecorator(Query, PrescriptionsController.prototype, 'getDocument', 1);
+applyParameterDecorator(Res, PrescriptionsController.prototype, 'getDocument', 2);
 applyParameterDecorator(Param, PrescriptionsController.prototype, 'updateStatus', 0);
 applyParameterDecorator(Body, PrescriptionsController.prototype, 'updateStatus', 1);
 module.exports = PrescriptionsController;

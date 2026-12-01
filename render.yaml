@@ -44,6 +44,18 @@ services:
         value: "15"
       - key: AI_RATE_LIMIT_WINDOW_MS
         value: "60000"
+      - key: PRESCRIPTION_STORAGE_PROVIDER
+        value: "r2"
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_REGION
+        value: "auto"
 
 databases:
   - name: pharmacy-db

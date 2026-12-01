@@ -64,12 +64,18 @@ export default function ProductDetailScreen() {
   const [isWished, setIsWished] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
+    const trimmedId = typeof id === 'string' ? id.trim() : '';
+    if (!/^[1-9]\d*$/.test(trimmedId)) {
+      setProduct(null);
+      setError('Product details could not be found.');
+      setLoading(false);
+      return;
+    }
     const fetchProduct = async () => {
       setLoading(true);
       setError(null);
       try {
-        const res = await apiClient.get(`/api/products/${id}`);
+        const res = await apiClient.get(`/api/products/${trimmedId}`);
         setProduct({
           ...res.data,
           imageUrl: resolveProductImageUrl(res.data?.imageUrl, API_URL) || undefined,
@@ -77,7 +83,7 @@ export default function ProductDetailScreen() {
       } catch (e: unknown) {
         // Fallback to inventory endpoint
         try {
-          const invRes = await apiClient.get(`/api/inventory/${id}`);
+          const invRes = await apiClient.get(`/api/inventory/${trimmedId}`);
           const invData = invRes.data;
           const batchPrice = invData.Batches?.[0]?.sellingPrice || invData.price || 0;
           setProduct({

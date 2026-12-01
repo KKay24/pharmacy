@@ -17,15 +17,23 @@ export default function StoreProductDetailPage() {
   const [activeTab, setActiveTab] = useState("description");
 
   useEffect(() => {
+    const trimmedId = typeof id === "string" ? id.trim() : "";
+    if (!/^[1-9]\d*$/.test(trimmedId)) {
+      setProduct(null);
+      setAlternatives(null);
+      setError("Product not found");
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     setQty(1);
-    apiFetch(`/api/products/${id}`)
+    apiFetch(`/api/products/${trimmedId}`)
       .then(data => setProduct(data))
       .catch(err => setError(err.message || "Product not found"))
       .finally(() => setLoading(false));
 
-    apiFetch(`/api/products/${id}/alternatives`)
+    apiFetch(`/api/products/${trimmedId}/alternatives`)
       .then(data => setAlternatives(data))
       .catch(() => setAlternatives(null));
   }, [id, apiFetch]);

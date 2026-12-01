@@ -3,6 +3,7 @@ const {
   ConflictException,
   ForbiddenException,
   HttpException,
+  Inject,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -29,6 +30,11 @@ const {
   sequelize,
 } = require('../../models');
 const { paginatedResponse, parsePagination } = require('../common/pagination');
+const { parsePositiveIntId } = require('../common/id-validation');
+const {
+  PrescriptionStorageService,
+  sendPrescriptionDocumentResponse,
+} = require('../prescriptions/prescription-storage.service');
 const {
   validateAndNormalizePhone,
   validateAndNormalizeOptionalEmail,
@@ -38,30 +44,14 @@ const { activeBatchWhere, isBatchInactive, resolveBatchStatus } = require('../in
 const { parseImageDataUri, toCompactProductImageUrl } = require('../inventory/image-utils');
 const { sendReceiptEmail } = require('../sales/receipt-email');
 
-function validatePrescriptionFile(fileData) {
-  if (!fileData) return null;
-  if (typeof fileData !== 'string') {
-    throw new BadRequestException('Prescription file must be a supported image or PDF');
+function sanitizeOptionalText(value, maxLength) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') {
+    throw new BadRequestException('Invalid text field value');
   }
-
-  const headerMatch = fileData.trim().match(/^data:(image\/(?:jpe?g|png)|application\/pdf);base64,([\s\S]+)$/i);
-  if (!headerMatch) {
-    throw new BadRequestException('Prescription file must be a PNG, JPEG, or PDF under 5 MB');
-  }
-
-  const rawMime = headerMatch[1].toLowerCase();
-  const normalizedMime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
-  const encoded = headerMatch[2].replace(/\s+/g, '');
-  if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
-    throw new BadRequestException('Prescription file must be a PNG, JPEG, or PDF under 5 MB');
-  }
-
-  const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
-  const decodedSize = Math.floor(encoded.length * 3 / 4) - padding;
-  if (decodedSize <= 0 || decodedSize > 5 * 1024 * 1024) {
-    throw new BadRequestException('Prescription file must be a PNG, JPEG, or PDF under 5 MB');
-  }
-  return `data:${normalizedMime};base64,${encoded}`;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return trimmed.slice(0, maxLength);
 }
 
 function calculateProductPrice(medicine) {
@@ -137,6 +127,10 @@ function formatProduct(medicine, options = {}) {
 }
 
 class StoreService {
+  constructor(prescriptionStorage = null) {
+    this.prescriptionStorage = prescriptionStorage || new PrescriptionStorageService();
+  }
+
   async listProducts(query = {}) {
     const pagination = parsePagination(query);
     const compactImages = String(query.compactImages || '').toLowerCase() === 'true';
@@ -445,7 +439,8 @@ class StoreService {
   }
 
   async getProduct(id) {
-    const medicine = await Medicine.findByPk(id, {
+    const medicineId = parsePositiveIntId(id, 'product ID');
+    const medicine = await Medicine.findByPk(medicineId, {
       include: [
         { model: Batch, where: activeBatchWhere(), required: false },
         { model: InventoryCategory, as: 'MainCategory' },
@@ -544,7 +539,8 @@ class StoreService {
   }
 
   async getProductAlternatives(id) {
-    const result = await searchService.getProductAlternatives(id);
+    const medicineId = parsePositiveIntId(id, 'product ID');
+    const result = await searchService.getProductAlternatives(medicineId);
     if (!result) {
       throw new NotFoundException('Product not found');
     }
@@ -1327,7 +1323,8 @@ class StoreService {
   }
 
   async getOrder(idOrNumber) {
-    const order = await Order.findOne({ where: { id: Number(idOrNumber) } });
+    const orderId = parsePositiveIntId(idOrNumber, 'order ID');
+    const order = await Order.findByPk(orderId);
     if (!order) {
       throw new NotFoundException('Order not found');
     }
@@ -1335,6 +1332,7 @@ class StoreService {
   }
 
   async updateOrderStatus(id, status, reason = '', user = null, metadata = {}) {
+    const orderId = parsePositiveIntId(id, 'order ID');
     const validStatuses = ['Order Placed', 'Confirmed', 'Preparing', 'Ready', 'Out for Delivery', 'Delivered', 'Cancelled'];
     if (!validStatuses.includes(status)) {
       throw new BadRequestException('Invalid order status');
@@ -1345,7 +1343,7 @@ class StoreService {
     }
 
     return sequelize.transaction(async (transaction) => {
-      const order = await Order.findByPk(id, {
+      const order = await Order.findByPk(orderId, {
         transaction,
         lock: transaction.LOCK.UPDATE,
       });
@@ -1675,13 +1673,14 @@ class StoreService {
   }
 
   async recordPickupHandover(id, pickupReference, user) {
+    const orderId = parsePositiveIntId(id, 'order ID');
     if (!user || !['admin', 'manager', 'user'].includes(user.role)) {
       throw new ForbiddenException('Staff authorization is required to hand over an order');
     }
     const reference = typeof pickupReference === 'string' ? pickupReference.trim() : '';
     if (!reference) throw new BadRequestException('Pickup reference is required');
     return sequelize.transaction(async (transaction) => {
-      const order = await Order.findByPk(id, {
+      const order = await Order.findByPk(orderId, {
         transaction,
         lock: transaction.LOCK.UPDATE,
       });
@@ -1749,6 +1748,7 @@ class StoreService {
   }
 
   async updateReplenishmentEstimate(id, payload, user) {
+    const taskId = parsePositiveIntId(id, 'replenishment task ID');
     if (!user || !['admin', 'manager', 'user'].includes(user.role)) {
       throw new ForbiddenException('Staff authorization is required to update replenishment estimates');
     }
@@ -1760,7 +1760,7 @@ class StoreService {
       throw new BadRequestException('Provide a supplier-confirmed date and a later estimated fulfillment date');
     }
     return sequelize.transaction(async (transaction) => {
-      const task = await ReplenishmentTask.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+      const task = await ReplenishmentTask.findByPk(taskId, { transaction, lock: transaction.LOCK.UPDATE });
       if (!task || task.status === 'Cancelled' || task.status === 'Received') {
         throw new NotFoundException('Open replenishment task not found');
       }
@@ -1834,34 +1834,86 @@ class StoreService {
   }
 
   async uploadPrescription(payload, user = null) {
-    if (!payload.patientName || !payload.patientPhone) {
-      throw new BadRequestException('Patient name and phone number are required');
+    if (!payload || typeof payload !== 'object') {
+      throw new BadRequestException('Invalid prescription payload');
     }
 
-    const prescriptionNumber = `RX-${randomBytes(16).toString('hex').toUpperCase()}`;
-    let customerId = null;
+    const patientName = typeof payload.patientName === 'string' ? payload.patientName.trim() : '';
+    if (!patientName || !payload.patientPhone) {
+      throw new BadRequestException('Patient name and phone number are required');
+    }
+    if (patientName.length < 2 || patientName.length > 120) {
+      throw new BadRequestException('Patient name must be between 2 and 120 characters');
+    }
 
+    const phoneResult = validateAndNormalizePhone(payload.patientPhone, payload.countryCode);
+    if (!phoneResult.valid) {
+      throw new BadRequestException(phoneResult.error);
+    }
+
+    const deliveryPreference = payload.deliveryPreference === undefined || payload.deliveryPreference === null || payload.deliveryPreference === ''
+      ? 'delivery'
+      : String(payload.deliveryPreference).trim().toLowerCase();
+    if (!['delivery', 'pickup'].includes(deliveryPreference)) {
+      throw new BadRequestException('Delivery preference must be either delivery or pickup');
+    }
+
+    const doctorName = sanitizeOptionalText(payload.doctorName, 120);
+    const prescriber = sanitizeOptionalText(payload.prescriber, 160) || doctorName || 'Self/Prescription Upload';
+    const insurance = sanitizeOptionalText(payload.insurance, 120) || 'Self-Pay';
+    const medications = sanitizeOptionalText(payload.medications, 2000) || 'Prescription Document Uploaded';
+    const deliveryAddress = deliveryPreference === 'delivery'
+      ? sanitizeOptionalText(payload.deliveryAddress, 500)
+      : null;
+    const notes = sanitizeOptionalText(payload.notes, 2000);
+
+    // Walk-in / unauthenticated patients intentionally persist with customerId = null.
+    // Authenticated registered customers are linked via their Customer profile.
+    let customerId = null;
     if (user) {
       const customer = await Customer.findOne({ where: { userId: user.id } });
       if (customer) customerId = customer.id;
     }
 
-    const prescription = await Prescription.create({
-      prescriptionNumber,
-      customerId,
-      patientName: payload.patientName,
-      patientPhone: payload.patientPhone,
-      doctorName: payload.doctorName || null,
-      prescriber: payload.prescriber || payload.doctorName || 'Self/Prescription Upload',
-      insurance: payload.insurance || 'Self-Pay',
-      medications: payload.medications || 'Prescription Document Uploaded',
-      imagePath: validatePrescriptionFile(payload.fileData),
-      deliveryPreference: payload.deliveryPreference || 'delivery',
-      deliveryAddress: payload.deliveryAddress || null,
-      notes: payload.notes || null,
-      status: 'Pending', // Corresponds to 'Submitted' in customer tracking flow
-      date: new Date().toISOString().split('T')[0],
-    });
+    let uploadedDocument = null;
+    if (payload.fileData) {
+      uploadedDocument = await this.prescriptionStorage.uploadDocument(payload.fileData);
+    }
+
+    const prescriptionNumber = `RX-${randomBytes(16).toString('hex').toUpperCase()}`;
+    try {
+      await Prescription.create({
+        prescriptionNumber,
+        customerId,
+        patientName,
+        patientPhone: phoneResult.normalized,
+        doctorName,
+        prescriber,
+        insurance,
+        medications,
+        imagePath: null,
+        documentStorageProvider: uploadedDocument ? uploadedDocument.provider : null,
+        documentStorageKey: uploadedDocument ? uploadedDocument.key : null,
+        documentMimeType: uploadedDocument ? uploadedDocument.mimeType : null,
+        documentSizeBytes: uploadedDocument ? uploadedDocument.sizeBytes : null,
+        deliveryPreference,
+        deliveryAddress,
+        notes,
+        status: 'Pending', // Corresponds to 'Submitted' in customer tracking flow
+        date: new Date().toISOString().split('T')[0],
+      });
+    } catch (error) {
+      if (uploadedDocument) {
+        await this.prescriptionStorage.deleteDocument(uploadedDocument);
+      }
+      if (error instanceof HttpException) throw error;
+      console.error(JSON.stringify({
+        event: 'prescription_create_failed',
+        errorName: error?.name || 'Error',
+        dbCode: error?.parent?.code || error?.code || null,
+      }));
+      throw new InternalServerErrorException('Unable to save prescription right now. Please try again.');
+    }
 
     return {
       success: true,
@@ -1871,11 +1923,15 @@ class StoreService {
   }
 
   async trackPrescription(ref) {
+    const cleanRef = typeof ref === 'string' ? ref.trim() : '';
+    if (!cleanRef || cleanRef.length > 64) {
+      throw new BadRequestException('Invalid prescription reference');
+    }
     const prescription = await Prescription.findOne({
-      where: { prescriptionNumber: ref },
+      where: { prescriptionNumber: cleanRef },
     });
     if (!prescription) {
-      throw new NotFoundException('Prescription not found with reference ' + ref);
+      throw new NotFoundException('Prescription not found with reference ' + cleanRef);
     }
     return {
       prescriptionNumber: prescription.prescriptionNumber,
@@ -1906,18 +1962,25 @@ class StoreService {
       limit: pagination.limit,
       offset: pagination.offset,
     });
-    const rows = result.rows.map((prescription) => ({
-      ...prescription.get({ plain: true }),
-      imagePath: null,
-      hasDocument: Number(prescription.get('documentSize') || 0) > 0,
-    }));
+    const rows = result.rows.map((prescription) => {
+      const plain = prescription.get({ plain: true });
+      const hasDocument = Boolean(plain.documentStorageKey)
+        || Number(prescription.get('documentSize') || 0) > 0;
+      const { documentStorageKey, documentStorageProvider, ...safeRow } = plain;
+      return {
+        ...safeRow,
+        imagePath: null,
+        hasDocument,
+      };
+    });
     return paginatedResponse(rows, result.count, pagination);
   }
 
-  async getCustomerPrescriptionDocument(id, user) {
+  async getCustomerPrescriptionDocument(id, user, options = {}) {
     if (!user) throw new BadRequestException('Authentication required');
+    const prescriptionId = parsePositiveIntId(id, 'prescription ID');
     const customer = await Customer.findOne({ where: { userId: user.id } });
-    const where = { id };
+    const where = { id: prescriptionId };
     if (customer) {
       where[Op.or] = [{ customerId: customer.id }, { patientPhone: customer.phone }];
     } else {
@@ -1925,14 +1988,19 @@ class StoreService {
     }
     const prescription = await Prescription.findOne({
       where,
-      attributes: ['id', 'prescriptionNumber', 'imagePath'],
+      attributes: [
+        'id',
+        'prescriptionNumber',
+        'imagePath',
+        'documentStorageProvider',
+        'documentStorageKey',
+        'documentMimeType',
+        'documentSizeBytes',
+      ],
     });
     if (!prescription) throw new NotFoundException('Prescription not found');
-    return {
-      id: prescription.id,
-      prescriptionNumber: prescription.prescriptionNumber,
-      imagePath: prescription.imagePath || null,
-    };
+    const resolved = await this.prescriptionStorage.resolvePrescriptionDocument(prescription);
+    return sendPrescriptionDocumentResponse(prescription, resolved, options);
   }
 
   async createSupportInquiry(payload) {
@@ -2005,10 +2073,7 @@ class StoreService {
   }
 
   async updateSupportInquiryStatus(id, status) {
-    const inquiryId = Number(id);
-    if (!Number.isInteger(inquiryId) || inquiryId <= 0) {
-      throw new BadRequestException('Inquiry ID must be a positive integer');
-    }
+    const inquiryId = parsePositiveIntId(id, 'inquiry ID');
     if (!['New', 'Contacted', 'Resolved'].includes(status)) {
       throw new BadRequestException('Status must be New, Contacted, or Resolved');
     }
@@ -2023,4 +2088,5 @@ class StoreService {
 }
 
 Injectable()(StoreService);
+Inject(PrescriptionStorageService)(StoreService, undefined, 0);
 module.exports = StoreService;

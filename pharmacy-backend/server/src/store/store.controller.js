@@ -85,6 +85,18 @@ class StoreController {
     return this.service.listOrders(query, req?.user || null);
   }
 
+  listReplenishmentTasks(query) {
+    return this.service.listReplenishmentTasks(query);
+  }
+
+  updateReplenishmentEstimate(params, body, req) {
+    return this.service.updateReplenishmentEstimate(params.id, body || {}, req?.user || null);
+  }
+
+  orderFulfillmentReport(query) {
+    return this.service.getOrderFulfillmentReport(query);
+  }
+
   getOrder(params) {
     return this.service.getOrder(params.id);
   }
@@ -107,18 +119,6 @@ class StoreController {
     );
   }
 
-  listReplenishmentTasks(query) {
-    return this.service.listReplenishmentTasks(query);
-  }
-
-  updateReplenishmentEstimate(params, body, req) {
-    return this.service.updateReplenishmentEstimate(params.id, body || {}, req?.user || null);
-  }
-
-  orderFulfillmentReport(query) {
-    return this.service.getOrderFulfillmentReport(query);
-  }
-
   // Prescriptions
   uploadPrescription(body, req) {
     return this.service.uploadPrescription(body, req?.user || null);
@@ -132,8 +132,11 @@ class StoreController {
     return this.service.getCustomerPrescriptions(req.user, query);
   }
 
-  getMyPrescriptionDocument(params, req) {
-    return this.service.getCustomerPrescriptionDocument(params.id, req.user);
+  getMyPrescriptionDocument(params, req, query, res) {
+    return this.service.getCustomerPrescriptionDocument(params.id, req.user, {
+      format: query?.format,
+      res,
+    });
   }
 
   // Support
@@ -206,6 +209,18 @@ applyParameterDecorator(Query, StoreController.prototype, 'listReplenishmentTask
 applyMethodDecorator(UseGuards, StoreController.prototype, 'listReplenishmentTasks', AuthGuard, RolesGuard);
 Roles('admin', 'manager', 'user')(StoreController.prototype, 'listReplenishmentTasks');
 
+applyMethodDecorator(Put, StoreController.prototype, 'updateReplenishmentEstimate', 'orders/replenishment-tasks/:id/estimate');
+applyParameterDecorator(Param, StoreController.prototype, 'updateReplenishmentEstimate', 0);
+applyParameterDecorator(Body, StoreController.prototype, 'updateReplenishmentEstimate', 1);
+applyParameterDecorator(Req, StoreController.prototype, 'updateReplenishmentEstimate', 2);
+applyMethodDecorator(UseGuards, StoreController.prototype, 'updateReplenishmentEstimate', AuthGuard, RolesGuard);
+Roles('admin', 'manager', 'user')(StoreController.prototype, 'updateReplenishmentEstimate');
+
+applyMethodDecorator(Get, StoreController.prototype, 'orderFulfillmentReport', 'orders/reports/fulfillment');
+applyParameterDecorator(Query, StoreController.prototype, 'orderFulfillmentReport', 0);
+applyMethodDecorator(UseGuards, StoreController.prototype, 'orderFulfillmentReport', AuthGuard, RolesGuard);
+Roles('admin', 'manager')(StoreController.prototype, 'orderFulfillmentReport');
+
 applyMethodDecorator(Get, StoreController.prototype, 'getOrder', 'orders/:id');
 applyParameterDecorator(Param, StoreController.prototype, 'getOrder', 0);
 applyMethodDecorator(UseGuards, StoreController.prototype, 'getOrder', AuthGuard, RolesGuard);
@@ -225,18 +240,6 @@ applyParameterDecorator(Req, StoreController.prototype, 'recordPickupHandover', 
 applyMethodDecorator(UseGuards, StoreController.prototype, 'recordPickupHandover', AuthGuard, RolesGuard);
 Roles('admin', 'manager', 'user')(StoreController.prototype, 'recordPickupHandover');
 
-applyMethodDecorator(Put, StoreController.prototype, 'updateReplenishmentEstimate', 'orders/replenishment-tasks/:id/estimate');
-applyParameterDecorator(Param, StoreController.prototype, 'updateReplenishmentEstimate', 0);
-applyParameterDecorator(Body, StoreController.prototype, 'updateReplenishmentEstimate', 1);
-applyParameterDecorator(Req, StoreController.prototype, 'updateReplenishmentEstimate', 2);
-applyMethodDecorator(UseGuards, StoreController.prototype, 'updateReplenishmentEstimate', AuthGuard, RolesGuard);
-Roles('admin', 'manager', 'user')(StoreController.prototype, 'updateReplenishmentEstimate');
-
-applyMethodDecorator(Get, StoreController.prototype, 'orderFulfillmentReport', 'orders/reports/fulfillment');
-applyParameterDecorator(Query, StoreController.prototype, 'orderFulfillmentReport', 0);
-applyMethodDecorator(UseGuards, StoreController.prototype, 'orderFulfillmentReport', AuthGuard, RolesGuard);
-Roles('admin', 'manager')(StoreController.prototype, 'orderFulfillmentReport');
-
 // Prescription customer routes
 applyMethodDecorator(Post, StoreController.prototype, 'uploadPrescription', 'prescriptions/upload');
 applyParameterDecorator(Body, StoreController.prototype, 'uploadPrescription', 0);
@@ -254,6 +257,8 @@ applyMethodDecorator(UseGuards, StoreController.prototype, 'getMyPrescriptions',
 applyMethodDecorator(Get, StoreController.prototype, 'getMyPrescriptionDocument', 'prescriptions/my/:id/document');
 applyParameterDecorator(Param, StoreController.prototype, 'getMyPrescriptionDocument', 0);
 applyParameterDecorator(Req, StoreController.prototype, 'getMyPrescriptionDocument', 1);
+applyParameterDecorator(Query, StoreController.prototype, 'getMyPrescriptionDocument', 2);
+applyParameterDecorator(Res, StoreController.prototype, 'getMyPrescriptionDocument', 3);
 applyMethodDecorator(UseGuards, StoreController.prototype, 'getMyPrescriptionDocument', AuthGuard);
 
 // Support inquiry

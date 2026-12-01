@@ -32,7 +32,23 @@ const Prescription = sequelize.define('Prescription', {
     type: DataTypes.TEXT 
   },
   imagePath: {
-    type: DataTypes.STRING 
+    type: DataTypes.STRING
+  },
+  documentStorageProvider: {
+    type: DataTypes.STRING(32),
+    allowNull: true
+  },
+  documentStorageKey: {
+    type: DataTypes.STRING(512),
+    allowNull: true
+  },
+  documentMimeType: {
+    type: DataTypes.STRING(100),
+    allowNull: true
+  },
+  documentSizeBytes: {
+    type: DataTypes.INTEGER,
+    allowNull: true
   },
   status: {
     type: DataTypes.ENUM('Pending', 'Ready for Pickup', 'Filled', 'On Hold', 'Cancelled'),
